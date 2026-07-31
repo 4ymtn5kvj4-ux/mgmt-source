@@ -1722,4 +1722,15 @@
   }
 
   window.renderGuestAnalysisPage = function () { init(); renderAll(); };
+
+  /* 向其它模块（门店AI分析、抽屉弹窗）暴露统一渠道归并口径 */
+  window.GUEST_ANALYSIS = {
+    CHANNEL_TREE: CHANNEL_TREE,
+    CH_TO_GRP: CH_TO_GRP,
+    GROUP_ORDER: GROUP_ORDER,
+    COLOR: COLOR,
+    CLOCK_CHANNELS: CLOCK_CHANNELS,
+    CLOCK_SET: CLOCK_SET,
+    groupOf: function (ch) { return CH_TO_GRP[ch] || '未归类'; }
+  };
 })();

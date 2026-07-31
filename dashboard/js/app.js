@@ -862,16 +862,12 @@ function openGuestDrillModal(code, name, optYear) {
   document.getElementById('gdSub').textContent = name + '（' + (hotel.region||'') + ' · ' + (hotel.brand||'') + ' · ' + code + '）' + '  · ' + targetYear + '年';
 
   // 聚合：每月各渠道 occ / share / rev / adr
-  var GG = window._GUEST_GROUPS || {
-    'OTA': ['携程','美团','飞猪','同程','去哪儿'],
-    '抖音': ['抖音'],
-    '会员': ['会员'],
-    '企业会员': ['企业会员'],
-    '商旅': ['商旅'],
-    '散客': ['散客']
-  };
-  var GO = ['OTA','抖音','会员','企业会员','商旅','散客'];
-  var GC = { 'OTA':'#3b82f6', '抖音':'#22c55e', '会员':'#eab308', '企业会员':'#f97316', '商旅':'#a855f7', '散客':'#06b6d4' };
+  // 复用「客源结构分析」模块的归并口径（CH_TO_GRP / GROUP_ORDER / COLOR），确保抽屉弹窗与客源页一致
+  var GA = window.GUEST_ANALYSIS || {};
+  var CH_TO_GRP = GA.CH_TO_GRP || {};
+  var GO = GA.GROUP_ORDER || ['OTA','抖音','商旅','会员','企业会员','散客'];
+  var GC = GA.COLOR || { 'OTA':'#3b82f6', '抖音':'#a855f7', '商旅':'#06b6d4', '会员':'#22c55e', '企业会员':'#f97316', '散客':'#94a3b8' };
+  function groupOf(cn) { return CH_TO_GRP[cn] || '未归类'; }
 
   var xData = months.map(function(m) { return Math.floor(m/100) + '年' + (m%100) + '月'; });
   // monthMap: ym → { totalOcc, totalRev, avail, groups:{g:{occ,share,rev,adr}}, gran:{}, yoy:{} }
@@ -888,11 +884,8 @@ function openGuestDrillModal(code, name, optYear) {
     var gRaw = hEntry.gran || {};
     Object.keys(gRaw).forEach(function(cn) {
       var cv = gRaw[cn];
-      var foundG = null;
-      for (var gi=0;gi<GO.length;gi++) {
-        if ((GG[GO[gi]]||[]).indexOf(cn)>=0) { foundG=GO[gi]; break; }
-      }
-      var tgt = foundG ? groups[foundG] : null;
+      var foundG = groupOf(cn);
+      var tgt = (foundG && groups[foundG]) ? groups[foundG] : null;
       if (tgt) {
         tgt.occ += cv.occ||0;
         tgt.rev += cv.rev||0;
@@ -921,9 +914,8 @@ function openGuestDrillModal(code, name, optYear) {
         var yr = yEntry.gran || {};
         Object.keys(yr).forEach(function(cn){
           var cv = yr[cn];
-          for(var gi=0;gi<GO.length;gi++){
-            if((GG[GO[gi]]||[]).indexOf(cn)>=0){ yg[GO[gi]].occ+=cv.occ||0; yg[GO[gi]].rev+=cv.rev||0; break; }
-          }
+          var g = groupOf(cn);
+          if (g && yg[g]) { yg[g].occ += cv.occ||0; yg[g].rev += cv.rev||0; }
         });
         yoyData.groups = yg;
       }
@@ -1017,9 +1009,9 @@ function openGuestDrillModal(code, name, optYear) {
   }
 
   // 渲染表格（动态列）
-  // 各渠道浅色底（用于表格列区分）
-  var GC_LIGHT = { 'OTA':'#eff6ff', '抖音':'#f0fdf4', '会员':'#fefce8', '企业会员':'#fff7ed', '商旅':'#faf5ff', '散客':'#ecfeff' };
-  var GC_HDR  = { 'OTA':'#dbeafe', '抖音':'#dcfce7', '会员':'#fef9c3', '企业会员':'#ffedd5', '商旅':'#f3e8ff', '散客':'#cffafe' };
+  // 各渠道浅色底（用于表格列区分），与客源结构分析页 COLOR 一致
+  var GC_LIGHT = { 'OTA':'#eff6ff', '抖音':'#faf5ff', '商旅':'#ecfeff', '会员':'#f0fdf4', '企业会员':'#fff7ed', '散客':'#f8fafc' };
+  var GC_HDR  = { 'OTA':'#dbeafe', '抖音':'#f3e8ff', '商旅':'#cffafe', '会员':'#dcfce7', '企业会员':'#ffedd5', '散客':'#e2e8f0' };
 
   function buildTable() {
     var hdrRow = '<th>月份</th><th colspan="3" style="background:#f1f5f9">合计</th>';
