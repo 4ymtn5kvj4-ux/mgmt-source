@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>数据诊断</title></head>
+<body>
+<h2>data_latest.js 原始数据诊断</h2>
+<pre id="out">加载中...</pre>
+<script src="js/data_latest.js"></script>
+<script>
+const D = window.DASHBOARD_DATA;
+let s=0, n=0, sa=0, na=0;
+for (const h of D.hotels) {
+  if (h.fpMgtTgt != null) { s += h.fpMgtTgt||0; n++; }
+  if (h.fpMgtAct != null) { sa += h.fpMgtAct||0; na++; }
+}
+document.getElementById('out').innerHTML =
+  '总酒店数: ' + D.hotels.length + '\n' +
+  '月份范围: ' + D.meta.months.join(', ') + '\n' +
+  '含fpMgtTgt门店: ' + n + ' 家\n' +
+  'fpMgtTgt合计: ¥' + s.toLocaleString('en-US',{maximumFractionDigits:0}) + '\n' +
+  'fpMgtAct合计: ¥' + sa.toLocaleString('en-US',{maximumFractionDigits:0}) + '\n\n' +
+  '--- 新店检查 ---\n';
+for (const c of ['HYMS-BYQD','HYMS-FRGCD','HYMS-NMKDD','HYMS-YYDD','HYMS-JMDD','HY05721153','HY6311321','MS-MLDD']) {
+  const h = D.hotels.find(x=>x.id===c);
+  if (h) {
+    document.getElementById('out').textContent +=
+      c + ': fpMgtTgt=' + h.fpMgtTgt + ' fpMgtAct=' + h.fpMgtAct + '\n';
+  } else {
+    document.getElementById('out').textContent += c + ': 不在库!\n';
+  }
+}
+</script>
+</body></html>

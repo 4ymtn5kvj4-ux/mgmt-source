@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>账号管理后台 · 管理费门店驾驶舱</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f5f9; font-family: -apple-system,"Microsoft YaHei",sans-serif; color: #0f172a; }
+  header { background: #0f172a; color: #fff; padding: 14px 24px; display: flex; align-items: center; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .me { margin-left: auto; font-size: 13px; color: #cbd5e1; }
+  header a, header button { color: #fff; margin-left: 14px; font-size: 13px; text-decoration: none; background: none; border: 0; cursor: pointer; }
+  .wrap { max-width: 980px; margin: 24px auto; padding: 0 16px; }
+  .panel { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,.06); margin-bottom: 20px; }
+  .panel h2 { font-size: 15px; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef2f7; }
+  th { color: #64748b; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e0edff; color: #1f5bd6; }
+  .badge.adm { background: #fde8e8; color: #dc2626; }
+  .btn { padding: 6px 12px; border: 0; border-radius: 7px; background: #2f6fed; color: #fff; cursor: pointer; font-size: 13px; }
+  .btn.ghost { background: #eef2f7; color: #334155; }
+  .btn.danger { background: #fee2e2; color: #dc2626; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .row .f { display: flex; flex-direction: column; }
+  .row label { font-size: 12px; color: #64748b; margin-bottom: 5px; }
+  .row input[type=text], .row input[type=password] { padding: 9px 10px; border: 1px solid #d8dee9; border-radius: 7px; font-size: 14px; width: 160px; }
+  .regs { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .regs label { font-size: 13px; color: #334155; display: flex; align-items: center; gap: 4px; margin: 0; }
+  .hint { font-size: 12px; color: #94a3b8; margin-top: 10px; }
+  .err { color: #dc2626; font-size: 13px; min-height: 16px; }
+  a.link { color: #2f6fed; text-decoration: none; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>账号管理后台</h1>
+  <span class="me" id="me"></span>
+  <a href="/board">← 返回看板</a>
+  <button id="logout">退出登录</button>
+</header>
+<div class="wrap">
+  <div class="panel">
+    <h2>新建账号</h2>
+    <div class="row">
+      <div class="f"><label>用户名</label><input type="text" id="nu" placeholder="登录名"></div>
+      <div class="f"><label>初始密码</label><input type="password" id="np" placeholder="密码"></div>
+      <div class="f"><label>备注</label><input type="text" id="nn" placeholder="如：悦致区负责人"></div>
+      <div class="f"><label>管理员</label><label style="font-size:13px"><input type="checkbox" id="nadm"> 是</label></div>
+    </div>
+    <div class="regs" style="margin-top:12px">
+      <label><input type="checkbox" id="rall" checked> 全部区域(*)</label>
+      <span id="regBox"></span>
+    </div>
+    <div class="err" id="nerr"></div>
+    <button class="btn" id="add" style="margin-top:6px">＋ 创建账号</button>
+    <div class="hint">授权区域为空时默认「全部区域(*)。勾选「全部区域」即代表可见所有战区数据。</div>
+  </div>
+
+  <div class="panel">
+    <h2>已有账号</h2>
+    <table>
+      <thead><tr><th>用户名</th><th>授权区域</th><th>角色</th><th>备注</th><th>操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+<script>
+var ALL_REGIONS = ['山东区','悦致区','投资公司','欢漫一区','欢漫二区','欢致区','第六战区','精选一区','精选二区'];
+var me = null;
+
+// 渲染区域勾选
+var regBox = document.getElementById('regBox');
+ALL_REGIONS.forEach(function (r) {
+  var l = document.createElement('label');
+  l.innerHTML = '<input type="checkbox" class="rc" value="' + r + '"> ' + r;
+  regBox.appendChild(l);
+});
+document.getElementById('rall').addEventListener('change', function () {
+  document.querySelectorAll('.rc').forEach(function (c) { c.checked = false; });
+});
+document.querySelectorAll('.rc').forEach(function (c) {
+  c.addEventListener('change', function () { document.getElementById('rall').checked = false; });
+});
+
+function getRegions() {
+  if (document.getElementById('rall').checked) return ['*'];
+  var rs = []; document.querySelectorAll('.rc:checked').forEach(function (c) { rs.push(c.value); });
+  return rs.length ? rs : ['*'];
+}
+
+async function api(method, url, body) {
+  var opt = { method: method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opt.body = JSON.stringify(body);
+  var r = await fetch(url, opt);
+  var j = await r.json().catch(function () { return {}; });
+  return { ok: r.ok, j: j };
+}
+
+async function loadMe() {
+  var r = await api('GET', '/api/me');
+  if (!r.ok) { location.href = '/login.html'; return false; }
+  me = r.j;
+  document.getElementById('me').textContent = '当前：' + me.username + (me.admin ? '（管理员）' : '');
+  return true;
+}
+
+async function loadUsers() {
+  var r = await api('GET', '/api/users');
+  if (!r.ok) return;
+  var tb = document.getElementById('tbody'); tb.innerHTML = '';
+  r.j.users.forEach(function (u) {
+    var tr = document.createElement('tr');
+    var regs = (u.regions.indexOf('*') >= 0) ? '全部区域' : u.regions.join('、');
+    tr.innerHTML =
+      '<td>' + u.username + '</td>' +
+      '<td>' + regs + '</td>' +
+      '<td>' + (u.admin ? '<span class="badge adm">管理员</span>' : '<span class="badge">普通</span>') + '</td>' +
+      '<td>' + (u.note || '') + '</td>' +
+      '<td>' +
+        '<button class="btn ghost" data-reset="' + u.username + '">改密</button> ' +
+        (u.username !== 'admin' ? '<button class="btn danger" data-del="' + u.username + '">删除</button>' : '') +
+      '</td>';
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll('[data-del]').forEach(function (b) {
+    b.addEventListener('click', function () { delUser(b.getAttribute('data-del')); });
+  });
+  tb.querySelectorAll('[data-reset]').forEach(function (b) {
+    b.addEventListener('click', function () { resetPw(b.getAttribute('data-reset')); });
+  });
+}
+
+async function addUser() {
+  var err = document.getElementById('nerr'); err.textContent = '';
+  var username = document.getElementById('nu').value.trim();
+  var password = document.getElementById('np').value;
+  if (!username || !password) { err.textContent = '用户名和密码必填'; return; }
+  var r = await api('POST', '/api/users', {
+    username: username, password: password, regions: getRegions(),
+    admin: document.getElementById('nadm').checked, note: document.getElementById('nn').value.trim()
+  });
+  if (!r.ok) { err.textContent = r.j.error || '创建失败'; return; }
+  document.getElementById('nu').value = ''; document.getElementById('np').value = ''; document.getElementById('nn').value = '';
+  document.getElementById('nadm').checked = false; document.getElementById('rall').checked = true;
+  loadUsers();
+}
+
+async function delUser(name) {
+  if (!confirm('确认删除账号「' + name + '」？')) return;
+  await api('DELETE', '/api/users/' + encodeURIComponent(name));
+  loadUsers();
+}
+
+async function resetPw(name) {
+  var pw = prompt('为「' + name + '」设置新密码：');
+  if (!pw) return;
+  var r = await api('PUT', '/api/users/' + encodeURIComponent(name), { password: pw });
+  alert(r.ok ? '密码已更新' : (r.j.error || '失败'));
+}
+
+document.getElementById('add').addEventListener('click', addUser);
+document.getElementById('logout').addEventListener('click', async function () {
+  await api('POST', '/api/logout'); location.href = '/login.html';
+});
+
+(async function () {
+  if (!(await loadMe())) return;
+  await loadUsers();
+})();
+</script>
+</body>
+</html>

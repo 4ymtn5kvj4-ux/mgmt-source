@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>开业年限3-4年筛选差异清单（集团总览 vs 客源分析）</title>
+<style>
+  body{font-family:-apple-system,"Microsoft YaHei",sans-serif;margin:24px;color:#1e293b;background:#f8fafc}
+  h2{font-size:18px;margin:0 0 4px}
+  .sub{color:#64748b;font-size:13px;margin-bottom:18px}
+  .legend{display:flex;gap:18px;margin:14px 0;font-size:13px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:11px;height:11px;border-radius:3px;display:inline-block}
+  table{border-collapse:collapse;width:100%;font-size:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  th,td{border:1px solid #e2e8f0;padding:7px 10px;text-align:left}
+  th{background:#1e293b;color:#fff;font-weight:600}
+  tr:nth-child(even){background:#f8fafc}
+  .home-only td:first-child{box-shadow:inset 4px 0 #2563eb}
+  .guest-only td:first-child{box-shadow:inset 4px 0 #dc2626}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
+  .t-home{background:#dbeafe;color:#1d4ed8}
+  .t-guest{background:#fee2e2;color:#b91c1c}
+  .why{color:#475569;font-size:12px}
+  .note{background:#fffbeb;border:1px solid #fde68a;padding:10px 14px;border-radius:8px;font-size:13px;margin:18px 0;color:#92400e}
+</style>
+</head>
+<body>
+<h2>开业年限「3-4年」筛选差异门店清单</h2>
+<div class="sub">对比日期：2026-07-12 ｜ 集团总览算法：精确满年(yearsSince，扣月日) ｜ 客源分析算法：年份差(2026−开业年)</div>
+
+<div class="note">
+  <b>数量差异：</b>集团总览 3-4年 = <b>44家</b>，客源分析 3-4年 = <b>49家</b>。<br>
+  <b>根因：</b>两页开业年限算法不一致。2021年7-12月开业的店，集团总览算满4年(进3-4档)而客源分析算5年(归5+档)；2023年7-12月开业的店，客源分析算3年(进3-4档)而集团总览算2年(归0-2档)。
+</div>
+
+<div class="legend">
+  <span><i class="dot" style="background:#2563eb"></i>仅集团总览有（12家）</span>
+  <span><i class="dot" style="background:#dc2626"></i>仅客源分析有（17家）</span>
+</div>
+
+<h3 style="font-size:15px;color:#1d4ed8">① 仅集团总览「3-4年」有，客源分析没有（2021年7-12月开业，精确满年=4年）</h3>
+<table>
+<tr><th>门店名称</th><th>开业日期</th><th>集团总览档位</th><th>客源分析档位</th><th>差异原因</th></tr>
+<tr class="home-only"><td>FunGee 欢致酒店（长沙IFS国金中心南门口地铁站店）</td><td>2021-12-31</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>欢漫酒店(长沙岳麓山溁湾镇地铁站店)</td><td>2021-08-23</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>美宿欢致酒店（岳阳市政府天伦美食街店）</td><td>2021-07-26</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>FunGee欢致酒店（洋湖中医药大学店）</td><td>2021-07-26</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>美宿欢漫酒店（岳阳市委南湖美食街店）</td><td>2021-09-10</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>欢漫酒店（华容人民广场店）</td><td>2021-09-28</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>FunGee欢致酒店（岳麓山橘子洲店）</td><td>2021-10-01</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>美宿酒店（五一广场东塘地铁站店）</td><td>2021-10-01</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>美宿欢致酒店(南华大学附一石鼓书院店)</td><td>2021-10-16</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>美宿悦致酒店（岳阳平江店）</td><td>2021-10-15</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>欢漫酒店（长沙五一广场湘雅附二店）</td><td>2021-12-16</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+<tr class="home-only"><td>欢漫酒店（芷江汇丰店）</td><td>2021-12-31</td><td><span class="tag t-home">3-4年</span></td><td><span class="tag t-guest">5+</span></td><td class="why">年份差=5被归5+</td></tr>
+</table>
+
+<h3 style="font-size:15px;color:#b91c1c">② 仅客源分析「3-4年」有，集团总览没有（2023年7-12月开业，年份差=3年）</h3>
+<table>
+<tr><th>门店名称</th><th>开业日期</th><th>客源分析档位</th><th>集团总览档位</th><th>差异原因</th></tr>
+<tr class="guest-only"><td>欢洋酒店（青岛城阳高铁站店）</td><td>2023-07-16</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢洋酒店（青岛城阳青春足球场店）</td><td>2023-07-16</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>悦致酒店（长沙五一广场贺龙体育馆店）</td><td>2023-11-09</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>悦致酒店（长沙梅溪湖西地铁站店）</td><td>2023-09-01</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>FunGee S 欢致酒店（IFS国金中心五一广场店）</td><td>2023-07-25</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（长沙洋湖湘江欢乐城大王山地铁站店）</td><td>2023-12-30</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（长沙五一广场芙蓉中路店）</td><td>2023-11-30</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（南华大学解放西路店）</td><td>2023-08-27</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（永州江华店）</td><td>2023-09-18</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（长沙五一广场步行街店）</td><td>2023-08-01</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（永州万达广场店）</td><td>2023-12-21</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（株洲茶陵店）</td><td>2023-10-06</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>美宿酒店（常德万达广场高铁站店）</td><td>2023-09-01</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>菲伦酒店（岳阳平江店）</td><td>2023-07-16</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（长沙湘雅附一开福寺地铁站店）</td><td>2023-08-01</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（岳阳高铁东站店）</td><td>2023-08-27</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+<tr class="guest-only"><td>欢漫酒店（长沙高桥大市场店）</td><td>2023-09-15</td><td><span class="tag t-guest">3-4年</span></td><td><span class="tag t-home">0-2年</span></td><td class="why">精确满年=2(未到店庆月)</td></tr>
+</table>
+
+<div class="note" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46">
+  <b>统一建议：</b>若把客源分析的年限算法改为与集团总览一致的「精确满年(yearsSince)」，则客源分析 3-4年也将变为 44家（去掉上述17家2023下半年店、补回12家2021下半年店），两页口径完全一致。
+</div>
+</body>
+</html>

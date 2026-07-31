@@ -1,0 +1,31 @@
+# ===== 大型数据 / 源 Excel（由脚本读取，不入库） =====
+经营日历/
+*.xlsx
+*.xls
+
+# ===== 生成的看板数据文件（脚本重建，体积大） =====
+dashboard/js/data.js
+dashboard/js/data_latest.js
+dashboard/js/calendar_data.js
+dashboard/js/activity.js
+/data.js
+
+# ===== 临时 / 调试 scratch 文件（下划线前缀） =====
+_*
+*.bak*
+*.bak_test
+
+# ===== 日志 / 缓存 =====
+*.log
+e.log
+err.txt
+out.txt
+__pycache__/
+*.pyc
+node_modules/
+
+# ===== 部署仓库（独立 git，Render 用） =====
+deploy/
+
+# ===== 项目记忆（本地，per-user） =====
+.workbuddy/

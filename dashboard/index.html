@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>酒店集团经营管理费及经营效益综合分析驾驶舱</title>
+<link rel="stylesheet" href="css/style.css?20260731uq">
+<style>
+.acct-info { background:rgba(30,41,59,0.45); border:1px solid rgba(148,163,184,0.15); border-radius:8px; padding:8px 10px; margin:8px 0; color:#e2e8f0; font-size:12px; }
+.acct-line { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.acct-icon { font-size:13px; }
+.acct-name { font-weight:600; color:#f8fafc; }
+.acct-admin { background:#d97706; color:#fff; font-size:10px; padding:1px 5px; border-radius:4px; }
+.acct-regions { color:#94a3b8; font-size:11px; line-height:1.4; word-break:break-all; }
+.acct-info .btn.tiny { font-size:11px; padding:4px 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidenav">
+    <nav class="nav">
+      <div class="nav-group open">
+        <a class="nav-item nav-parent active" data-page="home"><span class="ni">◧</span>集团经营首页<span class="caret">▾</span></a>
+        <div class="nav-sub">
+          <a class="nav-item sub" data-page="region"><span class="ni">▤</span>区域管理费分析</a>
+          <a class="nav-item sub" data-page="brand"><span class="ni">◫</span>品牌经营分析</a>
+          <a class="nav-item sub" data-page="newold"><span class="ni">◬</span>新店与存量店</a>
+          <a class="nav-item sub" data-page="hotel"><span class="ni">▦</span>酒店单店分析</a>
+        </div>
+      </div>
+      <a class="nav-item" data-page="roi"><span class="ni">◩</span>投流ROI分析</a>
+      <a class="nav-item" data-page="calendar"><span class="ni">▥</span>门店经营日历</a>
+      <a class="nav-item" data-page="guest"><span class="ni">◮</span>客源分析</a>
+      <a class="nav-item" data-page="storeadv"><span class="ni">◈</span>门店AI分析</a>
+      <a class="nav-item" data-page="activity"><span class="ni">◯</span>活动参与分析</a>
+      <a class="nav-item" data-page="feetrack"><span class="ni">◪</span>管理费收取追踪</a>
+      <a class="nav-item" data-page="datamanage"><span class="ni">⚙</span>数据管理</a>
+    </nav>
+
+    <div class="nav-foot">
+      <div class="drill-path" id="drillPath"></div>
+      <div class="acct-info" id="acctInfo" style="display:none">
+        <div class="acct-line">
+          <span class="acct-icon">👤</span>
+          <span class="acct-name" id="acctName">-</span>
+          <span class="acct-admin" id="acctAdmin" style="display:none">管理</span>
+        </div>
+        <div class="acct-regions" id="acctRegions">-</div>
+        <button class="btn tiny ghost" id="acctLogout" style="margin-top:6px;width:100%">退出登录</button>
+      </div>
+      <div class="ver">v1.0 · 数据周期 2026 H1</div>
+    </div>
+  </aside>
+
+  <!-- ===== Main ===== -->
+  <div class="main">
+    <!-- Top filter bar -->
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="pageTitle">集团经营总览</h1>
+        <span class="sub" id="pageSub">区域 · 品牌 · 酒店 三级穿透分析</span>
+      </div>
+      <div class="filters">
+        <div class="fgroup">
+          <label>年份</label>
+          <select id="fYear" class="sel">
+            <option value="2025">2025</option>
+            <option value="2026" selected>2026</option>
+            <option value="2027">2027</option>
+          </select>
+        </div>
+        <div class="fgroup">
+          <label>月份</label>
+          <button class="msel" id="fMonth"><span class="msel-txt">全年(1-6月)</span><span class="caret">▾</span></button>
+          <div class="msel-pop" id="popMonth"></div>
+        </div>
+        <div class="fgroup">
+          <label>区域</label>
+          <button class="msel" id="fRegion"><span class="msel-txt">全部</span><span class="caret">▾</span></button>
+          <div class="msel-pop" id="popRegion"></div>
+        </div>
+        <div class="fgroup">
+          <label>品牌</label>
+          <button class="msel" id="fBrand"><span class="msel-txt">全部</span><span class="caret">▾</span></button>
+          <div class="msel-pop" id="popBrand"></div>
+        </div>
+        <div class="fgroup">
+          <label>酒店</label>
+          <input id="fHotel" class="inp" type="text" placeholder="搜索酒店名称/编码">
+        </div>
+        <div class="fgroup">
+          <label>经营状态</label>
+          <select id="fStatus" class="sel">
+            <option value="all">全部</option>
+            <option value="新开业">新开业</option>
+            <option value="已开业">已开业</option>
+            <option value="成熟店">成熟店</option>
+          </select>
+        </div>
+        <div class="fgroup">
+          <label>开业年限</label>
+          <select id="fAge" class="sel">
+            <option value="all">全部</option>
+            <option value="0-2">0-2年</option>
+            <option value="3-4">3-4年</option>
+            <option value="5+">5年以上</option>
+          </select>
+        </div>
+        <div class="fgroup btns">
+          <button class="btn ghost" id="btnReset">重置</button>
+          <button class="btn" id="btnExcel">导出Excel</button>
+          <button class="btn gold" id="btnPdf">导出PDF</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scroll area -->
+    <div class="content" id="content">
+      <!-- KPI cards -->
+      <section class="kpi-row" id="kpiRow"></section>
+
+      <!-- ============ HOME ============ -->
+      <section class="page" id="page-home">
+        <div class="grid-2">
+          <div class="panel" id="p-regionRank">
+            <div class="panel-h"><h3>区域管理费完成率排行</h3><span class="tag">完成率 ↓</span></div>
+            <div class="panel-b"><div class="chart" id="ch-regionRank"></div></div>
+          </div>
+          <div class="panel" id="p-monthTrend">
+            <div class="panel-h"><h3>月度管理费目标 vs 达成（双轴）</h3><span class="tag" id="trendTag">全线</span></div>
+            <div class="panel-b"><div class="chart" id="ch-monthTrend"></div></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel" id="p-brandTop">
+            <div class="panel-h"><h3>品牌管理费贡献 TOP10</h3><span class="tag">金额</span></div>
+            <div class="panel-b"><div class="chart" id="ch-brandTop"></div></div>
+          </div>
+          <div class="panel" id="p-quad">
+            <div class="panel-h"><h3>酒店经营四象限（RevPAR × 完成率）</h3><span class="tag">气泡=收入</span></div>
+            <div class="panel-b"><div class="chart" id="ch-quad"></div></div>
+          </div>
+        </div>
+        <div class="panel" id="p-homeTable">
+          <div class="panel-h"><h3>区域管理费收取总览</h3><span class="tag click">点击区域下钻 →</span></div>
+          <div class="panel-b"><div id="tbl-regionHome" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ REGION ============ -->
+      <section class="page hidden" id="page-region">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>区域管理费完成率排行榜</h3><span class="tag">横向柱状</span></div>
+            <div class="panel-b"><div class="chart" id="ch-regionRank2"></div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h">
+              <h3>区域月度管理费趋势</h3>
+              <select id="regionTrendSel" class="sel sm"></select>
+            </div>
+            <div class="panel-b"><div class="chart" id="ch-regionTrend"></div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>区域明细表</h3><span class="tag click">点击区域 → 酒店</span></div>
+          <div class="panel-b"><div id="tbl-region" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ BRAND ============ -->
+      <section class="page hidden" id="page-brand">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>品牌管理费贡献 TOP10</h3><span class="tag">柱状</span></div>
+            <div class="panel-b"><div class="chart" id="ch-brandTop2"></div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>品牌完成率矩阵（数量×完成率×金额）</h3><span class="tag">气泡</span></div>
+            <div class="panel-b"><div class="chart" id="ch-brandMatrix"></div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>品牌明细表</h3><span class="tag click">点击品牌 → 酒店</span></div>
+          <div class="panel-b"><div id="tbl-brand" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ HOTEL ============ -->
+      <section class="page hidden" id="page-hotel">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>酒店经营四象限（RevPAR × 完成率）</h3><span class="tag">气泡=收入·色=品牌</span></div>
+            <div class="panel-b"><div class="chart" id="ch-quad2"></div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>当前筛选范围关键指标</h3><span class="tag" id="hotelScopeTag"></span></div>
+            <div class="panel-b"><div id="hotelMini" class="mini-stats"></div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h">
+            <h3>单店经营分析表</h3>
+            <div class="sortbar" id="hotelSortBar"></div>
+          </div>
+          <div class="panel-b"><div id="tbl-hotel" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ ROI ============ -->
+      <section class="page hidden" id="page-roi">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>投流预算 vs 实际投入</h3><span class="tag">柱状</span>
+              <span style="margin-left:auto;display:flex;gap:10px;align-items:center;font-size:12px">
+                <label class="gs-cb-lab" style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="roiBudLabel" checked> 数据标签</label>
+              </span>
+            </div>
+            <div class="panel-b"><div class="chart" id="ch-roiBudget"></div></div>
+            <div id="tbl-roiBudgetRate" style="padding:0 14px 12px"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>投流ROI排名 TOP20</h3><span class="tag">酒店维度</span></div>
+            <div class="panel-b"><div class="chart" id="ch-roiTop"></div></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>各渠道投流预算 vs 实际投入 & 完成率</h3><span class="tag">分渠道</span></div>
+            <div class="panel-b"><div class="chart" id="ch-channelBudget"></div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>各渠道投流ROI</h3><span class="tag">分渠道</span></div>
+            <div class="panel-b"><div class="chart" id="ch-channelRoi"></div></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-h"><h3>投流效率矩阵（金额×ROI×收入）</h3><span class="tag">气泡</span></div>
+            <div class="panel-b"><div class="chart" id="ch-roiMatrix"></div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>投流ROI分布</h3><span class="tag">集团</span></div>
+            <div class="panel-b"><div class="chart" id="ch-roiDist"></div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>各渠道投流明细</h3><span class="tag">预算/投入/完成率/收入/ROI/占比</span></div>
+          <div class="panel-b"><div id="tbl-channel" class="table-wrap"></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>投流效果明细表</h3><span class="tag click">点击酒店 → 详情</span></div>
+          <div class="panel-b"><div id="tbl-roi" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ FEE TRACK ============ -->
+      <section class="page hidden" id="page-feetrack">
+        <div class="panel" id="p-ftSummary">
+          <div class="panel-h"><h3>管理费收取追踪</h3><span class="tag" id="ftScopeTag"></span></div>
+          <div class="panel-b">
+            <div class="ft-cards" id="ft-summary" style="display:none!important"></div>
+            <div class="ft-bar"><div class="ft-ok" id="ft-ok-bar"></div><div class="ft-no" id="ft-no-bar"></div></div>
+            <div class="ft-overview" id="ft-overview"></div>
+          </div>
+        </div>
+        <div class="panel" id="p-ftRegion">
+          <div class="panel-h"><h3>各区域保底达标明细</h3><span class="tag click">点击区域行可筛选下方明细表</span></div>
+          <div class="panel-b"><div id="tbl-ft-region" class="table-wrap"></div></div>
+        </div>
+        <div class="panel" id="p-feetrackTbl">
+          <div class="panel-h"><h3>门店管理费收取明细</h3><span class="tag click">点击表头排序 ↑↓ | 点击门店行查看详情 | 支持状态/目标筛选</span></div>
+          <div class="panel-b"><div id="tbl-feetrack" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ NEW vs OLD ============ -->
+      <section class="page hidden" id="page-newold">
+        <div class="no-seg" id="noSeg">
+          <button class="seg active" data-seg="new">新店（2026年开业）</button>
+          <button class="seg" data-seg="old">存量店（2026年前开业）</button>
+          <button class="seg" data-seg="yoy">存量店同比分析（26 vs 25）（26年前开业）</button>
+          <button class="seg" data-seg="yoy25">存量店同比分析（26 vs 25）（25年前开业）</button>
+        </div>
+        <div class="no-compare" id="noCompare"></div>
+        <div class="no-drillpath" id="noDrillPath"></div>
+        <!-- 图表区：全宽，在表格上方 -->
+        <div class="yoy-charts-row" id="yoyChartsRow">
+          <div class="yoy-chart-card" id="chart-no-region"></div>
+          <div class="yoy-chart-card" id="chart-no-brand"></div>
+        </div>
+        <div class="grid-2" id="noTables">
+          <div class="panel" id="p-no-region">
+            <div class="panel-h"><h3>区域对比</h3><span id="yoyDiffToggleRegion"></span><span class="tag click" id="noRegionTag">点击区域下钻 →</span></div>
+            <div class="panel-b"><div id="tbl-no-region" class="table-wrap"></div></div>
+          </div>
+          <div class="panel" id="p-no-brand">
+            <div class="panel-h"><h3>品牌对比</h3><span id="yoyDiffToggleBrand"></span><span class="tag click" id="noBrandTag">点击品牌下钻 →</span></div>
+            <div class="panel-b"><div id="tbl-no-brand" class="table-wrap"></div></div>
+          </div>
+        </div>
+        <div class="panel" id="p-no-hotel">
+          <div class="panel-h"><h3>单店明细</h3><span class="tag" id="noHotelTag"></span></div>
+          <div class="panel-b"><div id="tbl-no-hotel" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ DATA MANAGE ============ -->
+      <section class="page hidden" id="page-datamanage">
+        <div class="panel" id="p-datamanage">
+          <div class="panel-h">
+            <h3>数据管理 · 门店数据维护</h3>
+            <span class="tag" id="dmScopeTag"></span>
+          </div>
+          <div class="panel-b">
+            <div class="dm-fpbox" id="dmFpBox">
+              <div class="dm-fpbox-h">📤 上传《管理费进度》表 — 更新管理费追踪模块「当月预算综合管理费 / 当月实际综合管理费 / 当月预算营收 / 当月实际营收」</div>
+              <div class="dm-fpbox-b">
+                <label class="gs-lab">年份</label>
+                <select id="dmFpYear" class="sel sm">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmFpMonth" class="sel sm">
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7" selected>7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+                <input type="file" id="dmFpFile" accept=".xlsx,.xls" style="display:none">
+                <button class="btn" id="dmFpPick">选择 Excel 文件</button>
+                <span id="dmFpFileLabel" class="dm-fplabel"></span>
+                <button class="btn ghost" id="dmFpApply" disabled>应用到看板</button>
+                <span class="dm-hint" id="dmFpHint"></span>
+              </div>
+              <div id="dmFpPreview" class="dm-fp-preview"></div>
+            </div>
+            <div class="dm-fpbox dm-opbox" id="dmOpBox">
+              <div class="dm-fpbox-h">📊 上传《月度经营》表 — 更新「集团经营数据」（实际经营：总收入 / 综合OCC / 综合ADR / 综合RevPAR / 房量；<b>不含管理费·投流·客源结构</b>）</div>
+              <div class="dm-fpbox-b">
+                <label class="gs-lab">年份</label>
+                <select id="dmOpYear" class="sel sm">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmOpMonth" class="sel sm">
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7" selected>7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+                <input type="file" id="dmOpFile" accept=".xlsx,.xls" style="display:none">
+                <button class="btn" id="dmOpPick">选择 Excel 文件</button>
+                <span id="dmOpFileLabel" class="dm-fplabel"></span>
+                <button class="btn ghost" id="dmOpApply" disabled>应用到看板</button>
+                <span class="dm-hint" id="dmOpHint"></span>
+              </div>
+              <div id="dmOpPreview" class="dm-fp-preview"></div>
+            </div>
+            <div class="dm-fpbox dm-opfeebox" id="dmOpFeeBox">
+              <div class="dm-fpbox-h">💰 上传《管理费进度》表 — 更新「集团经营数据」的管理费预算 / 营收预算 / 管理费实际 / 营收实际（<b>不含管理费收取追踪</b>；追踪页请用上方金色卡片）</div>
+              <div class="dm-fpbox-b">
+                <label class="gs-lab">年份</label>
+                <select id="dmOpFeeYear" class="sel sm">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmOpFeeMonth" class="sel sm">
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7" selected>7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+                <input type="file" id="dmOpFeeFile" accept=".xlsx,.xls" style="display:none">
+                <button class="btn" id="dmOpFeePick">选择 Excel 文件</button>
+                <span id="dmOpFeeFileLabel" class="dm-fplabel"></span>
+                <button class="btn ghost" id="dmOpFeeApply" disabled>应用到看板</button>
+                <span class="dm-hint" id="dmOpFeeHint"></span>
+              </div>
+              <div id="dmOpFeePreview" class="dm-fp-preview"></div>
+            </div>
+            <div class="dm-fpbox dm-touliubox" id="dmTouliuBox">
+              <div class="dm-fpbox-h">📣 上传《每月营销投流复盘》表 — 更新「投流ROI分析」（各渠道预算/投入/产出/完成率/ROI；<b>含携程·美团·飞猪·同程·去哪儿等</b>，自动汇总）</div>
+              <div class="dm-fpbox-b">
+                <label class="gs-lab">年份</label>
+                <select id="dmTouliuYear" class="sel sm">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmTouliuMonth" class="sel sm">
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7" selected>7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+                <input type="file" id="dmTouliuFile" accept=".xlsx,.xls" style="display:none">
+                <button class="btn" id="dmTouliuPick">选择 Excel 文件</button>
+                <span id="dmTouliuFileLabel" class="dm-fplabel"></span>
+                <button class="btn ghost" id="dmTouliuApply" disabled>应用到看板</button>
+                <span class="dm-hint" id="dmTouliuHint"></span>
+              </div>
+              <div id="dmTouliuPreview" class="dm-fp-preview"></div>
+            </div>
+            <div class="dm-fpbox dm-guestbox" id="dmGuestBox">
+              <div class="dm-fpbox-h">👥 上传《客源结构》表 — 建立按「年·月」客源数据库（支持 2025/2026/2027 全年每月，可多选整年一次上传；分析页自由选本期/环比/同比区间）</div>
+              <div class="dm-fpbox-b">
+                <label class="gs-lab">年份</label>
+                <select id="dmGuestYear" class="sel sm">
+                  <option value="2025">2025</option>
+                  <option value="2026" selected>2026</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmGuestMonth" class="sel sm">
+                  <option value="0">按文件名自动识别</option>
+                  <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
+                  <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
+                  <option value="7">7月</option><option value="8">8月</option><option value="9">9月</option>
+                  <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+                </select>
+                <input type="file" id="dmGuestFile" accept=".xlsx,.xls,.csv" multiple style="display:none">
+                <button class="btn" id="dmGuestPick">选择文件（可多选整年12个月）</button>
+                <span id="dmGuestFileLabel" class="dm-fplabel"></span>
+                <button class="btn ghost" id="dmGuestApply" disabled>应用到看板</button>
+                <span class="dm-hint" id="dmGuestHint"></span>
+              </div>
+              <div id="dmGuestPreview" class="dm-fp-preview"></div>
+            </div>
+            <div class="dm-maint" id="dmMaint">
+              <div class="dm-maint-h">🛠 数据维护 · 删除 / 修改已上传的月份数据（纠正错误上传）</div>
+              <div class="dm-maint-b">
+                <label class="gs-lab">数据类型</label>
+                <select id="dmMaintType" class="sel">
+                  <option value="op">实际经营（月度经营）</option>
+                  <option value="fee">管理费/营收（集团经营）</option>
+                  <option value="touliu">投流ROI数据</option>
+                  <option value="guest">客源结构数据</option>
+                  <option value="feetrack">管理费收取追踪</option>
+                </select>
+                <label class="gs-lab" id="dmMaintYearLab" style="display:none">年份</label>
+                <select id="dmMaintYear" class="sel sm" style="display:none">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2027">2027</option>
+                </select>
+                <label class="gs-lab">月份</label>
+                <select id="dmMaintMonth" class="sel sm"></select>
+                <button class="btn danger" id="dmMaintDel">🗑 删除该月数据</button>
+                <button class="btn" id="dmMaintEdit">✎ 修改该月数据</button>
+                <span class="dm-hint" id="dmMaintHint"></span>
+              </div>
+            </div>
+            <div class="dm-toolbar">
+              <input id="dmSearch" class="inp" type="text" placeholder="搜索酒店名称 / 编码">
+              <select id="dmRegion" class="sel"><option value="">全部区域</option></select>
+              <button class="btn" id="dmAdd">＋ 新增门店</button>
+              <button class="btn ghost" id="dmSave">💾 保存并生效</button>
+              <button class="btn primary" id="dmSaveFile">📁 保存到本地文件</button>
+              <button class="btn ghost" id="dmExport">⬇ 导出 data.js</button>
+              <button class="btn ghost danger" id="dmReset">↺ 重置原始数据</button>
+              <span class="dm-hint" id="dmHint"></span>
+            </div>
+            <div class="dm-bulk">
+              <label><input type="checkbox" id="dmCheckAll"> 全选</label>
+              <button class="btn tiny danger" id="dmDelSel">删除选中</button>
+              <span class="dm-bulkhint">保存说明：①「保存并生效」= 存入浏览器（重启看板不丢，但换电脑/清缓存会丢）；②「保存到本地文件」= 真正写回 data.js（重启/换电脑都永久保留，需用 <b>serve.py</b> 启动看板；若只用普通预览打开则自动改为「浏览器保存+下载文件」）。「重置」清掉本地修改恢复原始。</span>
+            </div>
+            <div id="tbl-datamanage" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ GUEST SOURCE ============ -->
+<!-- ============ 客源分析（全新重构 2026-07-29） ============ -->
+<!-- ============ 客源分析（完整重构 2026-07-29 · 九大部分 + 四级联动） ============ -->
+<section class="page hidden" id="page-guest">
+  <div class="panel" id="p-guest-analysis">
+    <div class="panel-h">
+      <h3>客源分析</h3>
+      <span class="tag" id="gaScopeTag"></span>
+    </div>
+    <div class="panel-b">
+      <!-- 全局筛选器 -->
+      <div class="ga-filters" id="gaFilters">
+        <div class="ga-fg" style="position:relative">
+          <span class="ga-fg-lab">品牌</span>
+          <button type="button" id="gaOrgBrand" class="sel sm ga-msel" style="text-align:left"><span id="gaOrgBrandTxt">全部品牌</span><span class="ga-caret">▾</span></button>
+          <div class="ga-multi-pop hidden" id="popGaOrgBrand"></div>
+        </div>
+        <div class="ga-fg" style="position:relative">
+          <span class="ga-fg-lab">战区</span>
+          <button type="button" id="gaOrgRegion" class="sel sm ga-msel" style="text-align:left"><span id="gaOrgRegionTxt">全部战区</span><span class="ga-caret">▾</span></button>
+          <div class="ga-multi-pop hidden" id="popGaOrgRegion"></div>
+        </div>
+        <div class="ga-fg ga-fg-wide">
+          <span class="ga-fg-lab">门店</span>
+          <div class="ga-search-wrap" id="gaOrgHotelWrap">
+            <input type="text" id="gaOrgHotelInput" class="sel sm ga-search-input" placeholder="搜索门店名称/编码" autocomplete="off">
+            <button type="button" class="ga-search-clear" id="gaOrgHotelClear" title="清空门店筛选">×</button>
+            <button type="button" class="ga-search-arrow" id="gaOrgHotelArrow">▼</button>
+            <div class="ga-search-list hidden" id="gaOrgHotelList"></div>
+          </div>
+        </div>
+        <div class="ga-fg" style="position:relative">
+          <span class="ga-fg-lab">开业时间</span>
+          <button type="button" id="gaOpenMonth" class="sel sm ga-msel"><span id="gaOpenMonthTxt">全部</span><span class="ga-caret">▾</span></button>
+          <div class="ga-open-pop hidden" id="popGaOpenMonth"></div>
+        </div>
+        <div class="ga-fg">
+          <span class="ga-fg-lab">年份</span>
+          <select id="gaYear" class="sel sm"></select>
+        </div>
+        <div class="ga-fg">
+          <span class="ga-fg-lab">月份</span>
+          <select id="gaMonth" class="sel sm"><option value="0">全年</option></select>
+        </div>
+        <div class="ga-fg ga-fg-wide">
+          <span class="ga-fg-lab">时间区间</span>
+          <div class="ga-date-range">
+            <input type="date" id="gaDateStart" class="sel sm">
+            <span class="ga-range-sep">至</span>
+            <input type="date" id="gaDateEnd" class="sel sm">
+          </div>
+        </div>
+        <div class="ga-fg ga-fg-wide">
+          <div class="ga-yoy-head">
+            <label class="ga-cb-lab"><input type="checkbox" id="gaShowYoyRange" checked> 同比时间区间</label>
+            <button class="btn ghost sm" id="gaYoyReset" type="button" style="display:none">↺ 恢复自动跟随</button>
+          </div>
+          <div class="ga-date-range" id="gaYoyRangeWrap">
+            <input type="date" id="gaYoyStart" class="sel sm">
+            <span class="ga-range-sep">至</span>
+            <input type="date" id="gaYoyEnd" class="sel sm">
+          </div>
+        </div>
+        <div class="ga-fg">
+          <button class="btn ghost" id="gaExport">⬇ 导出CSV</button>
+        </div>
+      </div>
+      <div class="ga-scope-bar">
+        <span class="ga-scope-label">当前范围：</span>
+        <span class="tag" id="gaScopeTag">集团整体 · 2026年全年</span>
+        <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
+          <span class="gs-metric-label">分析维度</span>
+          <select id="gaTrendScope" class="sel sm"><option value="group">集团</option><option value="region">区域</option><option value="hotel">门店</option></select>
+        </span>
+      </div>
+      <div id="gaStatus" class="ga-status"></div>
+      <div id="gaCrumbs" class="ga-crumbs"></div>
+
+      <!-- 1 集团经营概览 KPI -->
+      <div class="ga-kpi" id="gaKpi"></div>
+
+      <!-- 2 客源占比 环形图 -->
+      <div class="panel sub"><div class="panel-h"><h4>客源占比</h4>
+        <span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutAdr"> ADR</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutPrev"> 同期数值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyVal"> 同比值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyRate"> 同比率</label>
+          <span class="tag">点击联动</span>
+        </span>
+      </div>
+      <div class="panel-b ga-donut-body">
+        <div class="ga-donut-chart"><div class="chart" id="chGaDonut"></div></div>
+        <div class="ga-donut-side hidden" id="gaDonutSide"><div class="ga-donut-title">数据对比</div><div class="ga-donut-tbl" id="gaDonutTbl"></div></div>
+      </div></div>
+
+      <!-- 3 渠道结构明细 -->
+      <div class="panel sub">
+        <div class="panel-h">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h4>渠道结构明细</h4>
+            <span class="tag">默认展示六大主渠道，点击行展开细分渠道</span>
+            <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowOcc" checked> 出租间夜</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowRev" checked> 房费</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowAdr" checked> ADR</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowShare" checked> 间夜占比</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowContr" checked> 贡献率</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructPrev"> 同期数值</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyVal"> 同比值</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyRate"> 同比率</label>
+            </span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="gs-metric-label">数据剔除</span>
+            <label class="ga-cb-lab"><input type="checkbox" id="gaStructExDouyin"> 抖音</label>
+            <label class="ga-cb-lab"><input type="checkbox" id="gaStructExFree"> 免费房</label>
+            <label class="ga-cb-lab"><input type="checkbox" id="gaStructExClock"> 钟点房</label>
+          </div>
+        </div>
+        <div class="panel-b"><div id="tblGaStructure" class="table-wrap"></div></div>
+      </div>
+
+      <!-- 4 趋势分析 -->
+      <div class="panel sub"><div class="panel-h"><h4>趋势分析</h4>
+        <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="gs-metric-label">指标</span>
+          <select id="gaTrendMetric" class="sel sm"><option value="rev">收入</option><option value="adr">ADR</option><option value="share">渠道占比</option><option value="occ">间夜</option><option value="contr">贡献率</option></select>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendPrev"> 同期数值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyVal"> 同比值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyRate"> 同比率</label>
+        </span>
+      </div><div class="panel-b"><div class="chart" id="chGaTrend"></div></div></div>
+
+      <!-- 5 钟点房分析 独立 -->
+      <div class="panel sub"><div class="panel-h"><h4>钟点房分析（独立统计 · 不计入六大板块）</h4></div><div class="panel-b">
+        <div class="ga-kpi" id="gaClockKpi"></div>
+        <div class="ga-charts">
+          <div><div class="chart" id="chGaClockPie"></div></div>
+          <div><div class="chart" id="chGaClockTrend"></div></div>
+        </div>
+        <div id="tblGaClock" class="table-wrap" style="margin-top:10px"></div>
+      </div></div>
+
+    </div>
+  </div>
+  <!-- 门店详情弹窗 -->
+  <div class="ga-modal hidden" id="gaHotelModal"><div class="ga-modal-box"><div class="ga-modal-h"><span id="gaModalTitle"></span><button id="gaModalClose" class="ga-modal-x">✕</button></div><div class="ga-modal-b" id="gaModalBody"></div></div></div>
+</section>
+
+      <!-- ============ STORE ADV (门店AI分析) ============ -->
+      <section class="page hidden" id="page-storeadv">
+        <div class="sa-head">
+          <div class="sa-head-l">
+            <label class="sa-sel-lab">门店</label>
+            <select id="saStoreSel" class="sel sm"></select>
+            <span class="sa-sel-hint">与顶部「酒店」筛选联动 · 数据更新后自动展示该门店</span>
+          </div>
+          <div id="saStoreMeta" class="sa-meta"></div>
+        </div>
+
+        <section class="kpi-row" id="saKpi"></section>
+
+        <div class="panel sub">
+          <div class="panel-h"><h4>经营趋势分析</h4>
+            <span class="sa-gran-tabs">
+              <button class="sa-gran-tab active" data-g="month">按月</button>
+              <button class="sa-gran-tab" data-g="quarter">按季</button>
+              <button class="sa-gran-tab" data-g="weekday">按周几</button>
+              <button class="sa-gran-tab" data-g="day">按日</button>
+            </span>
+          </div>
+          <div class="panel-b"><div class="chart sa-chart" id="saGranChart"></div></div>
+        </div>
+
+        <div class="sa-2col">
+          <div class="panel sub">
+            <div class="panel-h"><h4>渠道结构变化（2026 vs 2025 同期）</h4><span class="tag">间夜占比 / 渠道ADR 同比</span></div>
+            <div class="panel-b">
+              <div class="chart sa-chart-sm" id="saChannelChart"></div>
+              <div id="saChannel" class="table-wrap"></div>
+            </div>
+          </div>
+          <div class="panel sub">
+            <div class="panel-h"><h4>本门店年度对比（2026 vs 2025同期）</h4><span class="tag">本门店 vs 去年同期</span></div>
+            <div class="panel-b">
+              <div class="chart sa-chart-sm" id="saPlatformChart"></div>
+              <div id="saPlatform" class="table-wrap"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel sub">
+          <div class="panel-h"><h4>AI 外部行业洞察</h4><span class="tag">结合城市/省份最新公开行业数据与门店指标 · 由 AI 生成 actionable 建议</span></div>
+          <div class="panel-b">
+            <div class="sa-ai-head">
+              <button class="btn primary" id="saAiBtn">生成 AI 洞察</button>
+              <span class="sa-ai-tip">基于当前门店所在省份/城市，检索外部行业动态后给出提升建议</span>
+            </div>
+            <div id="saAiResult" class="sa-ai-result"></div>
+          </div>
+        </div>
+
+        <div class="panel sub">
+          <div class="panel-h"><h4>数据问题诊断与提升建议</h4><span class="tag">规则引擎自动生成 · 红=重点改善 绿=亮点 蓝=提示</span></div>
+          <div class="panel-b"><div id="saAdvice" class="sa-advice-wrap"></div></div>
+        </div>
+
+        <div class="panel sub">
+          <div class="panel-h"><h4>渠道政策动态与行动提示</h4><span class="tag">内置参考库 · 高亮本店依赖渠道</span></div>
+          <div class="panel-b"><div id="saPolicy" class="sa-policy-wrap"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ CALENDAR (门店经营日历 · 原生看板样式) ============ -->
+      <section class="page hidden" id="page-calendar">
+        <div class="cal-wrap">
+          <!-- 控制条 -->
+          <div class="cal-ctrl">
+            <div class="cal-ctrl-group">
+              <span class="cal-ctrl-lab">指标</span>
+              <div class="seg" id="calMetricSeg">
+                <button class="seg-btn active" data-m="comprehensive">综合出租率</button>
+                <button class="seg-btn" data-m="overnight">过夜出租率</button>
+              </div>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:110px;position:relative">
+              <label>品牌</label>
+              <button type="button" id="calBrand" class="msel sm"><span class="msel-txt">全部品牌</span><span class="caret">▾</span></button>
+              <div class="msel-pop cal-open-pop" id="popCalBrand"></div>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:110px;position:relative">
+              <label>战区</label>
+              <button type="button" id="calZone" class="msel sm"><span class="msel-txt">全部战区</span><span class="caret">▾</span></button>
+              <div class="msel-pop cal-open-pop" id="popCalZone"></div>
+            </div>
+            <div class="cal-ctrl-group cal-store-grp">
+              <label>门店</label>
+              <div class="cal-store-wrap">
+                <input id="calStore" class="inp sm" list="calStoreList" placeholder="搜索门店名称/编码">
+                <button type="button" class="cal-store-clear" id="calStoreClear" title="清空门店筛选">×</button>
+              </div>
+              <datalist id="calStoreList"></datalist>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:110px;position:relative">
+              <label>开业时间</label>
+              <button type="button" id="calOpenMonth" class="msel sm"><span class="msel-txt">全部</span><span class="caret">▾</span></button>
+              <div class="msel-pop cal-open-pop" id="popCalOpenMonth"></div>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:80px">
+              <label>年份</label>
+              <select id="calYear" class="sel sm"></select>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:80px">
+              <label>月份</label>
+              <select id="calMonth" class="sel sm"></select>
+            </div>
+            <div class="cal-ctrl-group cal-range-grp">
+              <label>时间区间</label>
+              <div class="cal-range">
+                <input id="calStartDate" class="inp sm" type="date">
+                <span>至</span>
+                <input id="calEndDate" class="inp sm" type="date">
+              </div>
+            </div>
+            <div class="cal-ctrl-group cal-range-grp cal-compare-grp" id="calCompareGrp">
+              <label class="cal-cb-lab"><input type="checkbox" id="calShowCompare" checked> 同比时间区间</label>
+              <div class="cal-range">
+                <input id="calCompareStart" class="inp sm" type="date">
+                <span>至</span>
+                <input id="calCompareEnd" class="inp sm" type="date">
+              </div>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:90px">
+              <label>排行条数</label>
+              <select id="calRankLimit" class="sel sm">
+                <option value="0">全部</option>
+                <option value="20">Top 20</option>
+                <option value="50">Top 50</option>
+                <option value="100">Top 100</option>
+              </select>
+            </div>
+            <div class="cal-ctrl-group" style="min-width:80px;justify-content:flex-end">
+              <label class="cal-cb-lab" title="在每个指标下展示同期（对比期）的实际数值"><input type="checkbox" id="calShowRaw"> 同期数值</label>
+            </div>
+            <span class="cal-scope" id="calScope"></span>
+          </div>
+
+          <!-- KPI -->
+          <section class="kpi-row" id="calKpi"></section>
+
+          <!-- 月历热力 -->
+          <div class="panel" id="p-cal-heat">
+            <div class="panel-h">
+              <h3>经营日历热力图</h3>
+              <span class="tag" id="calHeatTag"></span>
+              <span class="cal-legend" id="calLegend"></span>
+            </div>
+            <div class="panel-b"><div id="calHeat" class="cal-heat"></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel" id="p-cal-week">
+              <div class="panel-h"><h3>星期规律分析</h3><span class="tag">各星期平均出租率</span></div>
+              <div class="panel-b"><div class="chart" id="ch-cal-week"></div></div>
+            </div>
+            <div class="panel" id="p-cal-trend">
+              <div class="panel-h"><h3>区间趋势</h3><span class="tag" id="calTrendTag"></span></div>
+              <div class="panel-b"><div class="chart" id="ch-cal-trend"></div></div>
+            </div>
+          </div>
+
+          <!-- 门店排行 -->
+          <div class="panel hidden" id="p-cal-rank">
+            <div class="panel-h"><h3>门店出租率排行</h3><span class="tag" id="calRankTag">集团整体 · 按综合出租率降序</span></div>
+            <div class="panel-b"><div id="calRank" class="table-wrap"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ACTIVITY ============ -->
+      <section class="page hidden" id="page-activity">
+        <div class="panel" id="p-activity">
+          <div class="panel-h">
+            <h3>活动参与分析 · 活动总参与 / OTA / 抖音 / 会员 参与率</h3>
+            <span class="tag" id="actScopeTag"></span>
+          </div>
+          <div class="act-filter-bar" id="actFilterBar">
+            <div class="act-fg">
+              <label>年度</label>
+              <select id="actYear" class="sel sm">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+              </select>
+            </div>
+            <div class="act-fg">
+              <label>区域</label>
+              <button class="msel sm" id="actRegion"><span class="msel-txt">全部</span><span class="caret">▾</span></button>
+              <div class="msel-pop" id="popActRegion"></div>
+            </div>
+            <div class="act-fg">
+              <label>开业年限</label>
+              <select id="actAge" class="sel sm">
+                <option value="all">全部</option>
+                <option value="0-2">0-2年</option>
+                <option value="3-4">3-4年</option>
+                <option value="5+">5年以上</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-b">
+            <div class="act-breadcrumb" id="actBreadcrumb"></div>
+            <div class="act-kpi" id="actKpi"></div>
+            <div id="actDouyinMonthly" class="act-dy-monthly"></div>
+            <div class="grid-2">
+              <div class="panel sub">
+                <div class="panel-h"><h4>活动参与率对比（集团 · OTA · 抖音 · 会员）</h4><span class="tag">参与率</span></div>
+                <div class="panel-b"><div class="chart" id="ch-actRates"></div></div>
+              </div>
+              <div class="panel sub">
+                <div class="panel-h"><h4>OTA 渠道参与率细分</h4><span class="tag">携程 / 美团 / 飞猪</span></div>
+                <div class="panel-b"><div class="chart" id="ch-actOta"></div></div>
+              </div>
+            </div>
+            <div class="panel sub" id="pActTable">
+              <div class="panel-h">
+                <h4 id="actTableTitle">各战区活动参与率</h4>
+                <span class="tag click" id="actTableHint">点击行下钻 →</span>
+              </div>
+              <div class="panel-b"><div id="tbl-activity" class="table-wrap"></div></div>
+            </div>
+            <div class="panel sub hidden" id="pActDetail">
+              <div class="panel-h">
+                <button class="act-detail-back" id="actDetailBack" title="返回上一级">← 返回</button>
+                <h4 id="actDetailTitle">门店活动参与明细</h4><span class="tag">参与 / 未参与</span>
+              </div>
+              <div class="panel-b"><div id="tbl-actDetail" class="table-wrap"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="foot" id="footNote"></footer>
+    </div>
+  </div>
+
+<!-- Hotel detail drawer -->
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-h">
+    <div>
+      <div class="drawer-title" id="drawerTitle">酒店详情</div>
+      <div class="drawer-sub" id="drawerSub"></div>
+    </div>
+    <div>
+      <select id="drawerYearSel" class="drawer-year-sel">
+        <option value="2026">2026年</option>
+        <option value="2025">2025年</option>
+      </select>
+      <button class="drawer-x" id="drawerX">✕</button>
+    </div>
+  </div>
+  <div class="drawer-b" id="drawerBody"></div>
+</aside>
+
+<!-- Guest source drill-down modal (单店客源趋势) -->
+<div class="gd-mask" id="gdMask"></div>
+<div class="gd-modal" id="gdModal">
+  <div class="gd-h">
+    <div>
+      <div class="gd-title" id="gdTitle">客源渠道月度趋势</div>
+      <div class="gd-sub" id="gdSub"></div>
+    </div>
+    <button class="gd-x" id="gdX" title="关闭">✕</button>
+  </div>
+  <div class="gd-b" id="gdBody"></div>
+</div>
+
+<!-- 投流明细弹窗 (月度各渠道投流明细) -->
+<div class="gd-mask" id="touiMask"></div>
+<div class="gd-modal" id="touiModal">
+  <div class="gd-h">
+    <div>
+      <div class="gd-title" id="touiTitle">月度各渠道投流明细</div>
+      <div class="gd-sub" id="touiSub"></div>
+    </div>
+    <button class="gd-x" id="touiX" title="关闭">✕</button>
+  </div>
+  <div class="gd-b" id="touiBody"></div>
+</div>
+
+<!-- 活动参与率弹窗 (门店活动参与明细) -->
+<div class="gd-mask" id="actMask"></div>
+<div class="gd-modal" id="actModal">
+  <div class="gd-h">
+    <div>
+      <div class="gd-title" id="actTitle">活动参与率</div>
+      <div class="gd-sub" id="actSub"></div>
+    </div>
+    <button class="gd-x" id="actX" title="关闭">✕</button>
+  </div>
+  <div class="gd-b" id="actBody"></div>
+</div>
+
+<!-- 门店经营日历弹窗 -->
+<div class="gd-mask" id="storeCalMask"></div>
+<div class="gd-modal" id="storeCalModal">
+  <div class="gd-h">
+    <div>
+      <div class="gd-title" id="storeCalTitle">门店经营日历</div>
+      <div class="gd-sub" id="storeCalSub"></div>
+    </div>
+    <button class="gd-x" id="storeCalX" title="关闭">✕</button>
+  </div>
+  <div class="gd-b" id="storeCalBody"></div>
+</div>
+
+<script src="libs/echarts.min.js"></script>
+<script src="libs/xlsx.full.min.js"></script>
+<script src="js/data_latest.js"></script>
+<script src="js/calendar_data.js?20260731uq"></script>
+<script src="js/calendar.js?20260731uq"></script>
+<script src="js/activity.js?20260731uq"></script>
+<script src="js/datamgr.js?20260731uq"></script>
+<script src="js/util.js?20260731uq"></script>
+<script src="js/charts.js?20260731uq"></script>
+<script src="js/app.js?20260731uq"></script>
+<script src="js/guestanalysis.js?20260731uq"></script>
+<script src="js/activitypage.js?20260731uq"></script>
+<script src="js/storeadv.js?20260731uq"></script>
+<!-- 实时刷新：每分钟检查数据版本，有更新则自动重载（仅当经数据服务 /board 访问时生效） -->
+<script>
+(function () {
+  var last = null;
+  function check() {
+    fetch('/api/version?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
+      if (last !== null && j.version && j.version !== last) { location.reload(); }
+      last = j.version;
+    }).catch(function () {});
+  }
+  check();
+  setInterval(check, 60000);
+})();
+
+/* 账号信息与退出（仅在经数据服务 /board 访问时生效） */
+(function () {
+  var box = document.getElementById('acctInfo');
+  if (!box) return;
+  fetch('/api/me', { credentials: 'same-origin' }).then(function (r) {
+    if (!r.ok) throw new Error('no auth');
+    return r.json();
+  }).then(function (u) {
+    if (!u || !u.username) return;
+    document.getElementById('acctName').textContent = u.username;
+    document.getElementById('acctAdmin').style.display = u.admin ? 'inline-block' : 'none';
+    var regs = Array.isArray(u.regions) && u.regions.length ? u.regions.join(' · ') : '全部区域';
+    document.getElementById('acctRegions').textContent = '可查看：' + regs;
+    box.style.display = 'block';
+    document.getElementById('acctLogout').addEventListener('click', function () {
+      fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).then(function () {
+        location.href = '/login.html';
+      }).catch(function () { location.href = '/login.html'; });
+    });
+  }).catch(function () {
+    // 无权限服务（静态部署 / 旧模式）时不显示账号区
+  });
+})();
+</script>
+</body>
+</body>
+</html>

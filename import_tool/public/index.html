@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理费门店数据导入</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #0a2238; color: #e6eefb; margin: 0; padding: 24px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #9fb6d4; font-size: 13px; margin-bottom: 20px; }
+  .card { background: #0e2a45; border: 1px solid #1d3a57; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 15px; color: #e9c46a; }
+  .status { font-size: 13px; color: #9fb6d4; margin-bottom: 6px; }
+  .status b { color: #2dd4bf; }
+  .drop { border: 2px dashed #2a4a6b; border-radius: 10px; padding: 22px; text-align: center; cursor: pointer; transition: .2s; }
+  .drop:hover, .drop.over { border-color: #2dd4bf; background: rgba(45,212,191,.08); }
+  .drop p { margin: 6px 0; font-size: 13px; color: #9fb6d4; }
+  .drop .big { font-size: 15px; color: #e6eefb; }
+  input[type=file] { display: none; }
+  .files { margin-top: 10px; font-size: 12px; color: #9fb6d4; }
+  .files div { padding: 3px 0; border-bottom: 1px solid #15314c; }
+  .btn { background: #2dd4bf; color: #06222b; border: none; border-radius: 8px; padding: 12px 22px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 4px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.sec { background: #1d3a57; color: #cfe; margin-top: 10px; }
+  #log { background: #06182b; border: 1px solid #15314c; border-radius: 8px; padding: 12px; font-family: monospace; font-size: 12px; white-space: pre-wrap; color: #9fe7d8; max-height: 280px; overflow: auto; min-height: 60px; }
+  .ok { color: #34d399; } .err { color: #f87171; }
+  .tip { font-size: 12px; color: #7d93b0; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>管理费门店 · 数据自助导入</h1>
+  <div class="sub">上传 Excel 即可更新看板数据，全程无需写代码。导入后刷新看板页面即生效。</div>
+
+  <div class="card">
+    <h3>当前看板数据</h3>
+    <div class="status" id="stMonths">月份范围：加载中…</div>
+    <div class="status" id="stCount">酒店数：—</div>
+  </div>
+
+  <div class="card">
+    <h3>① 管理费达成数据（必传）</h3>
+    <div class="drop" id="dropManage" onclick="document.getElementById('fileManage').click()">
+      <p class="big">点击选择「管理费达成数据.xlsx」</p>
+      <p>含各月管理费目标/达成/收入/OCC/ADR，新增月份请在原表后追加列</p>
+    </div>
+    <input type="file" id="fileManage" accept=".xlsx,.xls">
+    <div class="files" id="filesManage"></div>
+  </div>
+
+  <div class="card">
+    <h3>② 营销投流复盘（按月，可多选）</h3>
+    <div class="drop" id="dropTouliu" onclick="document.getElementById('fileTouliu').click()">
+      <p class="big">点击选择各月「营销投流数据复盘.xlsx」</p>
+      <p>文件名含「X月」即可（如 7月营销投流数据复盘.xlsx），可一次选多个月</p>
+    </div>
+    <input type="file" id="fileTouliu" accept=".xlsx,.xls" multiple>
+    <div class="files" id="filesTouliu"></div>
+  </div>
+
+  <div class="card">
+    <h3>③ 实际经营数据（PMS经营简报，按月，可多选）</h3>
+    <div class="drop" id="dropOps" onclick="document.getElementById('fileOps').click()">
+      <p class="big">点击选择各月「X月经营.xlsx」</p>
+      <p>即实际经营简报导出，含总收入/出租率/ADR/RevPAR；文件名含「X月经营」即可，可一次选多个月</p>
+    </div>
+    <input type="file" id="fileOps" accept=".xlsx,.xls" multiple>
+    <div class="files" id="filesOps"></div>
+  </div>
+
+  <button class="btn" id="btnRun" disabled>导入并生成看板数据</button>
+  <button class="btn sec" onclick="location.reload()">重置选择</button>
+
+  <div class="card" style="margin-top:16px">
+    <h3>执行日志</h3>
+    <div id="log">等待操作…</div>
+  </div>
+
+  <div class="tip">
+    使用说明：<br>
+    1. 选好两份 Excel 后点「导入并生成」<br>
+    2. 系统会自动解析并重新生成看板数据文件<br>
+    3. 看到「✅ 完成」后，回到看板页面按 F5 刷新即可看到新月份数据<br>
+    4. 管理费 Excel 若要加 7 月，请在原表每个指标组（目标/达成/收入/OCC/ADR）后各追加一列对应月份数字
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

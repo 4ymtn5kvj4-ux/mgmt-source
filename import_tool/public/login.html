@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 管理费门店驾驶舱</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg,#0f172a,#1e3a5f); font-family: -apple-system,"Microsoft YaHei",sans-serif; }
+  .card { width: 360px; background: #fff; border-radius: 14px; padding: 32px 28px; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+  h1 { margin: 0 0 4px; font-size: 20px; color: #0f172a; }
+  .sub { margin: 0 0 22px; font-size: 13px; color: #64748b; }
+  label { display: block; font-size: 13px; color: #334155; margin: 0 0 6px; }
+  input { width: 100%; padding: 11px 12px; border: 1px solid #d8dee9; border-radius: 8px; font-size: 14px; margin-bottom: 16px; outline: none; }
+  input:focus { border-color: #2f6fed; }
+  button { width: 100%; padding: 12px; border: 0; border-radius: 8px; background: #2f6fed; color: #fff; font-size: 15px; cursor: pointer; }
+  button:hover { background: #1f5bd6; }
+  .err { color: #dc2626; font-size: 13px; min-height: 18px; margin: -8px 0 12px; }
+  .foot { margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>管理费门店驾驶舱</h1>
+    <p class="sub">请登录后查看授权区域数据</p>
+    <form id="f">
+      <label>用户名</label>
+      <input id="u" autocomplete="username" placeholder="如 admin / yuezhi" />
+      <label>密码</label>
+      <input id="p" type="password" autocomplete="current-password" placeholder="密码" />
+      <div class="err" id="err"></div>
+      <button type="submit">登 录</button>
+    </form>
+    <div class="foot">账号由管理员在「管理后台」分配</div>
+  </div>
+<script>
+document.getElementById('f').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var err = document.getElementById('err'); err.textContent = '';
+  var u = document.getElementById('u').value.trim();
+  var p = document.getElementById('p').value;
+  if (!u || !p) { err.textContent = '请输入用户名和密码'; return; }
+  try {
+    var r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p }) });
+    var j = await r.json();
+    if (!r.ok) { err.textContent = j.error || '登录失败'; return; }
+    location.href = j.user.admin ? '/admin.html' : '/board';
+  } catch (ex) { err.textContent = '网络错误'; }
+});
+</script>
+</body>
+</html>

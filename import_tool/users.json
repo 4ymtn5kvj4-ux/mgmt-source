@@ -1,0 +1,32 @@
+[
+  {
+    "username": "admin",
+    "salt": "16bd6df3551ac0c0",
+    "hash": "486d10ca4bd9f065ae8aa6feb77c3d315c2c3f29e170fea6b270e56046c07afd",
+    "regions": [
+      "*"
+    ],
+    "admin": true,
+    "note": "内置管理员（可见全部区域）"
+  },
+  {
+    "username": "yuezhi",
+    "salt": "b5dd3ecfe3fa9bec",
+    "hash": "53ceb79a8ce97b65ed36258a93339600c683de3759ec41841c90192d9e851509",
+    "regions": [
+      "悦致区"
+    ],
+    "admin": false,
+    "note": "演示账号：仅可见悦致区"
+  },
+  {
+    "username": "caiwu",
+    "salt": "ae82c2338f9c776b",
+    "hash": "fe347a8f0e47e7289ce105f5c85050659dae4c7589933bffc23dba2cf530e22c",
+    "regions": [
+      "*"
+    ],
+    "admin": false,
+    "note": "财务账号（可见全部区域）"
+  }
+]

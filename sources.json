@@ -1,0 +1,78 @@
+{
+  "refreshIntervalMinutes": 10,
+  "autoRefresh": true,
+  "systems": {
+    "manage": {
+      "label": "管理费达成数据",
+      "type": "file",
+      "path": "管理费达成数据.xlsx",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "单文件。transform_manage 接收 API JSON，返回与源表列一致的 DataFrame（酒店代码/品牌/战区/管理费目标/达成等）。"
+    },
+    "feeDetail": {
+      "label": "门店管理费明细",
+      "type": "file",
+      "path": "门店管理费明细表.xlsx",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "单文件。含管理类型/保底目标/出租率目标等。"
+    },
+    "feeProgress": {
+      "label": "管理费进度（按月）",
+      "type": "dir",
+      "path": "管理费进度",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "多文件，每月一个 xlsx。transform_feeProgress 返回 dict{ '2026-01.xlsx': DataFrame, ... }。"
+    },
+    "ops": {
+      "label": "月度经营（PMS 经营简报）",
+      "type": "dir",
+      "path": "月度经营",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "多文件，含各月经营 + 25年历史。transform_ops 返回 dict。"
+    },
+    "touliu": {
+      "label": "投流复盘",
+      "type": "dir",
+      "path": "2026每月复盘（新战区）",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "多文件，含各渠道(携程/美团/飞猪/同程/去哪儿)投流。transform_touliu 返回 dict。注意：抖音剔除、OTA 为汇总不单列（见接口说明书）。"
+    },
+    "guest": {
+      "label": "客源结构（当年）",
+      "type": "dir",
+      "path": "客源结构/2026年客源渠道",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "多文件，按渠道(散客/会员/OTA/团队...)占比。transform_guest 返回 dict。"
+    },
+    "guest2025": {
+      "label": "客源结构（2025）",
+      "type": "dir",
+      "path": "客源结构/2025年客源渠道",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "2025 客源，transform_guest2025 返回 dict。"
+    },
+    "activity": {
+      "label": "营销活动参与",
+      "type": "file",
+      "path": "营销活动/营销活动1-6月.xlsx",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "单文件。含各活动类别参与次数/参与率。transform_activity 返回 DataFrame。"
+    },
+    "hist2025": {
+      "label": "2025 历史经营与管费",
+      "type": "dir",
+      "path": "月度经营",
+      "enabled": false,
+      "api": { "baseUrl": "", "endpoint": "", "method": "GET", "headers": { "Authorization": "Bearer <TOKEN>" }, "params": {}, "timeout": 30 },
+      "note": "25年管理费.xlsx + 25年*月经营.xlsx。transform_hist2025 返回 dict。"
+    }
+  }
+}

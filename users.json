@@ -1,0 +1,42 @@
+[
+  {
+    "username": "admin",
+    "salt": "5452be71d8ba6fa5",
+    "hash": "56968ce5e2c0dba46b08aee551de71b0e436ac3bc0e0627e5149a6f3f59109c0",
+    "regions": [
+      "*"
+    ],
+    "admin": true,
+    "note": "内置管理员（可见全部区域）"
+  },
+  {
+    "username": "yuezhi",
+    "salt": "3176c9c61adcc6ec",
+    "hash": "a9667a8730eb94a604ea71b62435acfe1133f1a44209db83627a4e6cc35789cb",
+    "regions": [
+      "悦致区"
+    ],
+    "admin": false,
+    "note": "悦致田国宋"
+  },
+  {
+    "username": "duxiao",
+    "salt": "3264110b14027b53",
+    "hash": "a848092b0d29650340137bd1d9b27fd3267ad66d008de5194c1d4bb2b28c9c6d",
+    "regions": [
+      "*"
+    ],
+    "admin": false,
+    "note": "杜潇"
+  },
+  {
+    "username": "yang",
+    "salt": "54010b9dc58f2a1b",
+    "hash": "16ccbf25c1e40a5784fae7ab0b3675196bcf74a20196d4be89c0abc475fc63cd",
+    "regions": [
+      "*"
+    ],
+    "admin": false,
+    "note": "OTA"
+  }
+]

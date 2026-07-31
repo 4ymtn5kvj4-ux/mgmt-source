@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理费门店 · 数据接口控制台</title>
+<style>
+  :root{ --navy:#1f3a5f; --blue:#2f6fb0; --bg:#f4f6fa; --card:#fff; --line:#e4e9f0; --ok:#1f9d55; --bad:#d9534f; --warn:#e0a800; }
+  *{ box-sizing:border-box; } body{ margin:0; font-family:"Microsoft YaHei",-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:#233; }
+  header{ background:linear-gradient(135deg,var(--navy),var(--blue)); color:#fff; padding:18px 26px; }
+  header h1{ margin:0; font-size:19px; } header p{ margin:4px 0 0; opacity:.85; font-size:13px; }
+  .wrap{ max-width:1080px; margin:20px auto; padding:0 18px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; box-shadow:0 1px 3px rgba(20,40,80,.05); }
+  .card h2{ margin:0 0 12px; font-size:15px; color:var(--navy); border-left:4px solid var(--blue); padding-left:9px; }
+  .status-row{ display:flex; gap:14px; flex-wrap:wrap; }
+  .stat{ flex:1; min-width:150px; background:#f7f9fc; border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .stat .k{ font-size:12px; color:#789; } .stat .v{ font-size:18px; font-weight:700; color:var(--navy); margin-top:3px; word-break:break-all; }
+  .btn{ background:var(--blue); color:#fff; border:0; border-radius:8px; padding:11px 22px; font-size:14px; cursor:pointer; font-weight:600; }
+  .btn:hover{ background:#275f97; } .btn:disabled{ background:#aac2dd; cursor:wait; }
+  .btn.sec{ background:#eef2f7; color:var(--navy); border:1px solid var(--line); }
+  #log{ background:#0f1b2d; color:#cfe3ff; font-family:Consolas,Menlo,monospace; font-size:12.5px; line-height:1.6; border-radius:8px; padding:14px; max-height:300px; overflow:auto; white-space:pre-wrap; margin-top:12px; }
+  .api{ border:1px solid var(--line); border-radius:8px; margin-bottom:10px; overflow:hidden; }
+  .api-head{ display:flex; align-items:center; gap:10px; padding:10px 14px; background:#f7f9fc; cursor:pointer; }
+  .api-head code{ background:#e8eef6; color:var(--navy); padding:3px 8px; border-radius:5px; font-size:12.5px; }
+  .api-head .desc{ color:#567; font-size:13px; flex:1; } .api-head .try{ font-size:12px; color:var(--blue); }
+  .api pre{ margin:0; padding:12px 14px; background:#0f1b2d; color:#d6e6ff; font-size:12px; max-height:280px; overflow:auto; display:none; white-space:pre-wrap; }
+  .pill{ font-size:11px; padding:2px 7px; border-radius:10px; background:#e3ecf7; color:var(--blue); }
+  .tip{ font-size:12px; color:#789; margin-top:8px; }
+  a{ color:var(--blue); }
+</style>
+</head>
+<body>
+<header>
+  <h1>管理费门店 · 数据接口控制台</h1>
+  <p>一键全量刷新看板数据 · 对外 JSON 数据 API · 端口 8777</p>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2>运行状态</h2>
+    <div class="status-row">
+      <div class="stat"><div class="k">月份范围</div><div class="v" id="stMonths">—</div></div>
+      <div class="stat"><div class="k">酒店数</div><div class="v" id="stCount">—</div></div>
+      <div class="stat"><div class="k">数据加载时间</div><div class="v" id="stLoaded">—</div></div>
+      <div class="stat"><div class="k">上次刷新</div><div class="v" id="stRefresh">未记录</div></div>
+    </div>
+    <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
+      <button class="btn" id="btnRefresh">🔄 一键全量刷新</button>
+      <span class="tip">按强制顺序跑完全部脚本（含 build_2025 最后恢复同比），并自动刷新浏览器缓存。若只更新某一类数据，用下方「数据源快捷更新」即可更快。</span>
+    </div>
+    <div id="log">等待操作…</div>
+  </div>
+
+  <div class="card">
+    <h2>数据源快捷更新（只跑对应脚本，一键推送线上）</h2>
+    <p class="tip">把新 Excel 丢进对应文件夹后，点对应按钮即可单独刷新该数据源并自动推送线上（含缓存戳刷新）。
+      除「管理费达成全量」外均为补丁式更新、不破坏其它数据；「管理费达成全量」会重建整份 data.js，故连带跑完下游脚本。</p>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:6px;">
+      <button class="btn sec quick" data-sub="calendar">📅 经营日历</button>
+      <button class="btn sec quick" data-sub="activity">🎯 营销活动</button>
+      <button class="btn sec quick" data-sub="touliu">💰 投流复盘</button>
+      <button class="btn sec quick" data-sub="guest">👥 客源结构</button>
+      <button class="btn sec quick" data-sub="mgmtdata">📁 管理费相关数据</button>
+      <button class="btn sec quick" data-sub="mgmt">🔁 管理费达成全量</button>
+    </div>
+    <div id="log2" style="background:#0f1b2d; color:#cfe3ff; font-family:Consolas,Menlo,monospace; font-size:12.5px; line-height:1.6; border-radius:8px; padding:14px; max-height:280px; overflow:auto; white-space:pre-wrap; margin-top:12px;">等待操作…</div>
+  </div>
+
+  <div class="card">
+    <h2>对外数据 API（只读 JSON）</h2>
+    <p class="tip">以下端点均可直接被其他系统 / 报表 / Python 调用。点击「试一下」查看返回示例。</p>
+    <div id="apiList"></div>
+  </div>
+
+  <div class="card">
+    <h2>快速上手</h2>
+    <p class="tip" style="line-height:1.9;">
+      • 启动服务：双击 <code>import_tool/start.bat</code>（已自动打开本页）<br>
+      • 出新数据：把新 Excel 丢进对应文件夹（管理费达成数据.xlsx / 2026每月复盘（新战区）/ 月度经营 / 客源结构 / 门店管理费明细表.xlsx / 营销活动 / 经营日历），再点「一键全量刷新」；<b>只更新某一类就点下方对应的「数据源快捷更新」按钮</b>，更快且只动该数据源<br>
+      • 刷新后：看板页面（8080）清空缓存或重开即见新数据<br>
+      • 外部调用：<code>GET http://localhost:8777/api/overview?y=2026&amp;m1=1&amp;m2=6</code> 即可拿到聚合 JSON
+    </p>
+  </div>
+</div>
+
+<script>
+const APIS = [
+  { ep:"/api/overview?y=2026&m1=1&m2=6", desc:"集团核心指标（管理费/营收/OCC/ADR/RevPAR/投流）" },
+  { ep:"/api/yoy?y=2026&m1=1&m2=6", desc:"2026 指定月 vs 2025 同期（集团/战区/品牌）" },
+  { ep:"/api/region?y=2026&m1=1&m2=6", desc:"分战区对比（当年 vs 去年）" },
+  { ep:"/api/brand?y=2026&m1=1&m2=6", desc:"分品牌对比（当年 vs 去年）" },
+  { ep:"/api/stores?y=2026&m1=1&m2=6&limit=20", desc:"单店明细列表（含同比，可 limit 截断）" },
+  { ep:"/api/touliu?y=2026&m1=1&m2=6", desc:"投流渠道预算/投入/产出/ROI/完成率" },
+  { ep:"/api/guest?y=2026&m1=1&m2=6", desc:"客源结构（各渠道间夜/营收占比，当年 vs 去年）" },
+  { ep:"/api/activity", desc:"营销活动参与率（分渠道/集团）" },
+  { ep:"/api/anomalies?y=2026&m1=1&m2=6", desc:"异常门店检测（完成率降幅/OCC/投流ROI/多维交叉）" },
+  { ep:"/api/status", desc:"数据状态（月份范围/酒店数）" },
+  { ep:"/api/health", desc:"健康检查" }
+];
+
+function fmtTime(ts){ if(!ts) return "—"; const d=new Date(ts); return d.toLocaleString('zh-CN'); }
+
+async function loadStatus(){
+  try{
+    const r = await fetch('/api/status'); const j = await r.json();
+    document.getElementById('stMonths').textContent = (j.months||[]).join(', ');
+    document.getElementById('stCount').textContent = j.hotels;
+    document.getElementById('stLoaded').textContent = fmtTime(j.loadedAt);
+  }catch(e){ document.getElementById('stMonths').textContent = "加载失败"; }
+}
+loadStatus();
+
+document.getElementById('btnRefresh').addEventListener('click', async function(){
+  const btn = this; btn.disabled = true; const log = document.getElementById('log');
+  log.textContent = "🔄 正在全量刷新，按序执行 9 个脚本（约需 30~90 秒，请稍候）…\n";
+  try{
+    const r = await fetch('/api/refresh', { method:'POST' }); const j = await r.json();
+    log.textContent += j.logs.join('\n') + "\n";
+    if(j.ok){
+      document.getElementById('stRefresh').textContent = fmtTime(j.ts);
+      log.textContent += "\n✅ 刷新成功！看板端重开或清缓存即可见新数据。\n";
+      loadStatus();
+    } else {
+      log.textContent += "\n❌ 刷新失败，见上方日志定位脚本错误。\n";
+    }
+  }catch(e){ log.textContent += "\n❌ 请求失败：" + e.message + "\n"; }
+  btn.disabled = false;
+});
+
+// 数据源快捷更新按钮
+document.querySelectorAll('.quick').forEach(b => {
+  b.addEventListener('click', () => refreshSubset(b.dataset.sub, b.textContent.trim()));
+});
+
+async function refreshSubset(subset, label){
+  const log = document.getElementById('log2');
+  const btns = document.querySelectorAll('.quick');
+  btns.forEach(x => x.disabled = true);
+  log.textContent = "🔄 正在刷新【" + label + "】…\n";
+  try{
+    const r = await fetch('/api/refresh-subset', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({subset}) });
+    const j = await r.json();
+    log.textContent += (j.logs || []).join('\n') + "\n";
+    if(j.ok){
+      document.getElementById('stRefresh').textContent = fmtTime(j.ts);
+      log.textContent += "\n✅ 完成！看板重开或 Ctrl+F5 即可见新数据（线上需到 Render 手动 Deploy 最新提交）。\n";
+      loadStatus();
+    } else {
+      log.textContent += "\n❌ 失败，见上方日志定位。\n";
+    }
+  }catch(e){ log.textContent += "\n❌ 请求失败：" + e.message + "\n"; }
+  btns.forEach(x => x.disabled = false);
+}
+
+// 构建 API 列表
+const list = document.getElementById('apiList');
+APIS.forEach((a, i) => {
+  const el = document.createElement('div'); el.className = 'api';
+  el.innerHTML = `<div class="api-head" data-i="${i}"><code>GET ${a.ep}</code><span class="desc">${a.desc}</span><span class="try">试一下 ▾</span></div><pre data-i="${i}">请求中…</pre>`;
+  list.appendChild(el);
+  const head = el.querySelector('.api-head');
+  const pre = el.querySelector('pre');
+  head.addEventListener('click', async () => {
+    if(pre.style.display === 'block'){ pre.style.display='none'; return; }
+    pre.style.display = 'block'; pre.textContent = '加载中…';
+    try{
+      const r = await fetch('/api' + a.ep.replace('/api',''), { method:'GET' });
+      const j = await r.json();
+      pre.textContent = JSON.stringify(j, null, 2);
+    }catch(e){ pre.textContent = '请求失败：' + e.message; }
+  });
+});
+</script>
+</body>
+</html>
