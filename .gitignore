@@ -29,3 +29,7 @@ deploy/
 
 # ===== 项目记忆（本地，per-user） =====
 .workbuddy/
+
+# ===== msys 虚拟投影（Windows 保留设备名 nul，原生不存在，git 误报） =====
+/nul
+/import_tool/nul
