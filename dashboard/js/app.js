@@ -1360,19 +1360,21 @@ function buildFeeTrackRows() {
       const mo = m % 100;
       if (d.collectMonth !== 0 && d.collectMonth !== mo) continue;
       const mm = h.monthly.find(x => x.m === m);
-      if (!mm) continue;
-      if (mm.target != null) mgtTgt += mm.target;
-      if (mm.actual != null) mgtAct += mm.actual;
-      if (mm.rev != null) revSum += mm.rev;
-      let ao = safeOcc(mm.op && mm.op.occ != null ? mm.op.occ : (mm.occ != null ? mm.occ : null));
-      let ad = (mm.op && mm.op.adr != null) ? mm.op.adr : (mm.adr != null ? mm.adr : null);
-      let rp = (mm.op && mm.op.revpar != null) ? mm.op.revpar : (mm.revpar != null ? mm.revpar : null);
-      if (ao != null) { occSum += ao; }
-      if (ad != null) { adrSum += ad; }
-      if (rp != null) { revparSum += rp; }
-      if (mm.troi != null) { roiSum += mm.troi; roiN++; }
+      // 管理费字段仍从 monthly 取（链路不变）
+      if (mm) {
+        if (mm.target != null) mgtTgt += mm.target;
+        if (mm.actual != null) mgtAct += mm.actual;
+        if (mm.troi != null) { roiSum += mm.troi; roiN++; }
+      }
+      // OCC/ADR/RevPAR/营收 优先从「门店经营日历」取（无数据回退 PMS）
+      const cal = calendarMonthMetrics(h, m);
+      if (!cal) continue;
+      revSum += cal.rev;
+      if (cal.occ != null) { occSum += cal.occ; }
+      if (cal.adr != null) { adrSum += cal.adr; }
+      if (cal.revpar != null) { revparSum += cal.revpar; }
       // OCC达标判定（仅在有occTarget时）
-      if (ao != null && d.occTarget != null) { checkCount++; if (ao >= d.occTarget) metCount++; else missCount++; }
+      if (d.occTarget != null) { checkCount++; if (cal.occ >= d.occTarget) metCount++; else missCount++; }
     }
     const fpMgtTgt = h.fpMgtTgt || null;
     const fpMgtAct = h.fpMgtAct || null;
@@ -1381,10 +1383,9 @@ function buildFeeTrackRows() {
     const mgtRate = (fpMgtTgt && fpMgtTgt > 0) ? fpMgtAct / fpMgtTgt : null;
     const revRate = (fpRevTgt && fpRevTgt > 0) ? fpRevAct / fpRevTgt : null;
     let lastOcc = null;
-    for (let i = h.monthly.length - 1; i >= 0; i--) {
-      const mm = h.monthly[i];
-      let ao = safeOcc(mm.op && mm.op.occ != null ? mm.op.occ : (mm.occ != null ? mm.occ : null));
-      if (ao != null) { lastOcc = ao; break; }
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const cal = calendarMonthMetrics(h, ms[i]);
+      if (cal && cal.occ != null) { lastOcc = cal.occ; break; }
     }
     return { d, h, mgtTgt, mgtAct, revSum,
       occAvg: checkCount > 0 ? occSum / checkCount : null,

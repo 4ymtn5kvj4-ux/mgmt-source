@@ -378,6 +378,36 @@ function calendarAgg(hs, ms) {
            dateEnd: CD && CD.meta ? CD.meta.dateEnd : '' };
 }
 
+/* 单门店单月指标：优先从「门店经营日历」取数据；无数据回退 PMS 口径。
+   返回 { m, rev, avail, sold, occ, adr, revpar, stayOcc }，与 storeadv.js 的 monthMetrics 结构一致。 */
+function calendarMonthMetrics(h, m) {
+  const CD = window.CALENDAR_DATA;
+  const arr = CD && CD.stores ? CD.stores[h.id] : null;
+  if (arr && arr.length) {
+    let a2 = 0, o2 = 0, r2 = 0, n2 = 0, stay2 = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i];
+      const ym = parseInt(String(d.date).slice(0, 7).replace('-', ''), 10);
+      if (ym !== m) continue;
+      const av = d.available || 0, oc = d.occupied || 0;
+      a2 += av; o2 += oc; r2 += d.revenue || 0;
+      stay2 += (d.overnight || 0) * av; n2++;
+    }
+    if (n2 > 0 && a2 > 0) {
+      return { m: m, rev: r2, avail: a2, sold: o2, occ: o2 / a2, adr: o2 > 0 ? r2 / o2 : 0, revpar: r2 / a2, stayOcc: stay2 / a2 };
+    }
+  }
+  // 回退原 PMS 口径
+  const mm = (h.monthly || []).find(function (x) { return x.m === m; });
+  if (!mm) return null;
+  const rev = (mm.rev != null) ? mm.rev : ((mm.op && mm.op.totalRev) || 0);
+  let avail = 0, sold = 0;
+  if (mm.op && mm.op.availRooms != null && mm.op.occRooms != null) { avail = mm.op.availRooms; sold = mm.op.occRooms; }
+  else if (mm.occ != null && (h.rooms || 0) > 0) { const rooms = h.rooms || 0; const d = daysIn(m); avail = rooms * d; sold = mm.occ * avail; }
+  else return null;
+  return { m: m, rev: rev, avail: avail, sold: sold, occ: avail ? sold / avail : 0, adr: sold ? rev / sold : 0, revpar: avail ? rev / avail : 0, stayOcc: null };
+}
+
 /* monthly actual sums across a hotel set (for 环比 & trend) */
 function monthlyActualSums(hotels) {
   const map = {};

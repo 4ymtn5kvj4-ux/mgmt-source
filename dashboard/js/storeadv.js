@@ -50,34 +50,9 @@
   }
   var PAIRS = buildPairs();
 
-  /* ---------- 单月指标（PMS房量口径） ---------- */
+  /* ---------- 单月指标：优先从「门店经营日历」取，无数据回退 PMS ---------- */
   function monthMetrics(h, m) {
-    // >>> 优先从「门店经营日历」取该月数据（总营收/综合OCC/过夜OCC/综合ADR/综合RevPAR）；无数据回退 PMS <<<
-    var CD = window.CALENDAR_DATA;
-    var arr = CD && CD.stores ? CD.stores[h.id] : null;
-    if (arr && arr.length) {
-      var a2 = 0, o2 = 0, r2 = 0, n2 = 0, stay2 = 0;
-      for (var i = 0; i < arr.length; i++) {
-        var d = arr[i];
-        var ym = parseInt(String(d.date).slice(0, 7).replace('-', ''), 10);
-        if (ym !== m) continue;
-        var av = d.available || 0, oc = d.occupied || 0;
-        a2 += av; o2 += oc; r2 += d.revenue || 0;
-        stay2 += (d.overnight || 0) * av; n2++;
-      }
-      if (n2 > 0 && a2 > 0) {
-        return { m: m, rev: r2, avail: a2, sold: o2, occ: o2 / a2, adr: o2 > 0 ? r2 / o2 : 0, revpar: r2 / a2, stayOcc: a2 > 0 ? stay2 / a2 : null };
-      }
-    }
-    // 回退原 PMS 口径
-    var mm = (h.monthly || []).find(function (x) { return x.m === m; });
-    if (!mm) return null;
-    var rev = (mm.rev != null) ? mm.rev : ((mm.op && mm.op.totalRev) || 0);
-    var avail = 0, sold = 0;
-    if (mm.op && mm.op.availRooms != null && mm.op.occRooms != null) { avail = mm.op.availRooms; sold = mm.op.occRooms; }
-    else if (mm.occ != null && (h.rooms || 0) > 0) { var rooms = h.rooms || 0; var d = daysIn(m); avail = rooms * d; sold = mm.occ * avail; }
-    else return null; // 无可用经营数据（未导入/未开业），不计入
-    return { m: m, rev: rev, avail: avail, sold: sold, occ: avail ? sold / avail : 0, adr: sold ? rev / sold : 0, revpar: avail ? rev / avail : 0, stayOcc: null };
+    return (typeof calendarMonthMetrics === 'function' ? calendarMonthMetrics(h, m) : null);
   }
   function aggMonths(h, months) {
     var rev = 0, avail = 0, sold = 0, cnt = 0;
