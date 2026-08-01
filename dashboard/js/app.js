@@ -120,10 +120,11 @@ function renderKPI() {
 }
 
 /* ---------- table builder ---------- */
-function tableHTML(headers, rows, rowClick) {
-  const th = headers.map(h => `<th data-k="${h.key}">${h.label}${h.sort ? ' ⇅' : ''}</th>`).join('');
+function tableHTML(headers, rows, rowClick, sortKey, sortDir) {
+  const arrow = k => sortKey === k ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+  const th = headers.map(h => `<th class="${sortKey ? (h.numeric ? 'sortable num' : 'sortable') : ''}" data-k="${h.key}">${h.label}${arrow(h.key)}</th>`).join('');
   const tb = rows.map((r, i) => `<tr data-i="${i}"${rowClick ? ' style="cursor:pointer"' : ''}>${headers.map(h => `<td>${r[h.key]}</td>`).join('')}</tr>`).join('');
-  return `<table class="dt"><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table>`;
+  return `<table class="dt${sortKey ? ' sortable' : ''}"><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table>`;
 }
 
 /* ---------- region table ---------- */
@@ -245,21 +246,47 @@ function renderHotelTable() {
 }
 
 /* ---------- ROI table ---------- */
+let roiSort = { key: 'ROI', dir: 'desc' };
 function renderRoiTable() {
   const hs = filteredHotels();
-  const rows = hs.map(h => ({ h, a: aggHotel(h) })).filter(o => o.a.tspend > 0)
-    .sort((x, y) => y.a.troi - x.a.troi)
+  const headers = [
+    { key: '酒店', label: '酒店' }, { key: '区域', label: '区域' }, { key: '品牌', label: '品牌' },
+    { key: '投流预算', label: '投流预算', numeric: true }, { key: '实际投入', label: '实际投入', numeric: true },
+    { key: '完成率', label: '完成率', numeric: true }, { key: '带来收入', label: '带来收入', numeric: true },
+    { key: 'ROI', label: 'ROI', numeric: true }
+  ];
+  let rows = hs.map(h => ({ h, a: aggHotel(h) })).filter(o => o.a.tspend > 0)
     .map(o => ({
       h: o.h, 酒店: o.h.name, 区域: o.h.region, 品牌: o.h.brand, 投流预算: fmtMoney(o.a.tbud),
       实际投入: fmtMoney(o.a.tspend), 完成率: o.a.tcomp == null ? '—' : pct(o.a.tcomp),
-      带来收入: fmtMoney(o.a.tbrought), ROI: o.a.troi == null ? '—' : o.a.troi.toFixed(2)
+      带来收入: fmtMoney(o.a.tbrought), ROI: o.a.troi == null ? '—' : o.a.troi.toFixed(2),
+      _投流预算: o.a.tbud || 0, _实际投入: o.a.tspend || 0,
+      _完成率: o.a.tcomp == null ? -Infinity : o.a.tcomp,
+      _带来收入: o.a.tbrought || 0, _ROI: o.a.troi == null ? -Infinity : o.a.troi
     }));
-  document.getElementById('tbl-roi').innerHTML = tableHTML(
-    [{ key: '酒店', label: '酒店' }, { key: '区域', label: '区域' }, { key: '品牌', label: '品牌' },
-     { key: '投流预算', label: '投流预算' }, { key: '实际投入', label: '实际投入' }, { key: '完成率', label: '完成率' }, { key: '带来收入', label: '带来收入' }, { key: 'ROI', label: 'ROI' }],
-    rows);
-  document.getElementById('tbl-roi').querySelectorAll('tbody tr').forEach(tr => {
+  const sortVal = r => r['_' + roiSort.key] != null ? r['_' + roiSort.key] : r[roiSort.key];
+  rows.sort((a, b) => {
+    const av = sortVal(a), bv = sortVal(b);
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    if (typeof av === 'string' && typeof bv === 'string') {
+      return roiSort.dir === 'desc' ? bv.localeCompare(av, 'zh-CN') : av.localeCompare(bv, 'zh-CN');
+    }
+    return roiSort.dir === 'desc' ? bv - av : av - bv;
+  });
+  const tbl = document.getElementById('tbl-roi');
+  tbl.innerHTML = tableHTML(headers, rows, true, roiSort.key, roiSort.dir);
+  tbl.querySelectorAll('tbody tr').forEach(tr => {
     tr.addEventListener('click', () => openDrawer(rows[+tr.dataset.i].h));
+  });
+  tbl.querySelectorAll('thead th[data-k]').forEach(th => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.k;
+      if (roiSort.key === k) roiSort.dir = roiSort.dir === 'desc' ? 'asc' : 'desc';
+      else { roiSort.key = k; roiSort.dir = 'desc'; }
+      renderRoiTable();
+    });
   });
 }
 
