@@ -1354,7 +1354,7 @@ function buildFeeTrackRows() {
     const d = fdMap[h.id] || { code: h.id, name: h.name, region: h.region || '', occTarget: null,
       collectMonth: 0, mgmtType: '', rooms: h.rooms || 0 };
     let mgtTgt = 0, mgtAct = 0, revSum = 0;
-    let occSum = 0, adrSum = 0, revparSum = 0, roiSum = 0, roiN = 0;
+    let occSum = 0, stayOccSum = 0, adrSum = 0, revparSum = 0, roiSum = 0, roiN = 0;
     let metCount = 0, missCount = 0, checkCount = 0;
     for (const m of ms) {
       const mo = m % 100;
@@ -1366,14 +1366,15 @@ function buildFeeTrackRows() {
         if (mm.actual != null) mgtAct += mm.actual;
         if (mm.troi != null) { roiSum += mm.troi; roiN++; }
       }
-      // OCC/ADR/RevPAR/营收 优先从「门店经营日历」取（无数据回退 PMS）
+      // 总收入/综合OCC/过夜OCC/ADR/RevPAR 优先从「门店经营日历」取（无数据回退 PMS）
       const cal = calendarMonthMetrics(h, m);
       if (!cal) continue;
       revSum += cal.rev;
       if (cal.occ != null) { occSum += cal.occ; }
+      if (cal.stayOcc != null) { stayOccSum += cal.stayOcc; }
       if (cal.adr != null) { adrSum += cal.adr; }
       if (cal.revpar != null) { revparSum += cal.revpar; }
-      // OCC达标判定（仅在有occTarget时）
+      // OCC达标判定（仅在有occTarget时），用综合OCC
       if (d.occTarget != null) { checkCount++; if (cal.occ >= d.occTarget) metCount++; else missCount++; }
     }
     const fpMgtTgt = h.fpMgtTgt || null;
@@ -1382,18 +1383,22 @@ function buildFeeTrackRows() {
     const fpRevAct = h.fpRevAct || null;
     const mgtRate = (fpMgtTgt && fpMgtTgt > 0) ? fpMgtAct / fpMgtTgt : null;
     const revRate = (fpRevTgt && fpRevTgt > 0) ? fpRevAct / fpRevTgt : null;
-    let lastOcc = null;
+    let lastOcc = null, lastStayOcc = null;
     for (let i = ms.length - 1; i >= 0; i--) {
       const cal = calendarMonthMetrics(h, ms[i]);
-      if (cal && cal.occ != null) { lastOcc = cal.occ; break; }
+      if (!cal) continue;
+      if (lastOcc == null && cal.occ != null) { lastOcc = cal.occ; }
+      if (lastStayOcc == null && cal.stayOcc != null) { lastStayOcc = cal.stayOcc; }
+      if (lastOcc != null && lastStayOcc != null) break;
     }
     return { d, h, mgtTgt, mgtAct, revSum,
       occAvg: checkCount > 0 ? occSum / checkCount : null,
+      stayOccAvg: checkCount > 0 ? stayOccSum / checkCount : null,
       adrAvg: checkCount > 0 ? adrSum / checkCount : null,
       revparAvg: checkCount > 0 ? revparSum / checkCount : null,
       roiAvg: roiN > 0 ? roiSum / roiN : null,
       met: metCount, miss: missCount, check: checkCount,
-      fpMgtTgt, fpMgtAct, fpRevTgt, fpRevAct, mgtRate, revRate, lastOcc };
+      fpMgtTgt, fpMgtAct, fpRevTgt, fpRevAct, mgtRate, revRate, lastOcc, lastStayOcc };
   });
 
   // ---- 应用筛选 ----
@@ -1483,6 +1488,7 @@ function renderFeeTrackPage() {
       case'revRate':return dir*((a.revRate||0)-(b.revRate||0));
       case'occTarget':return dir*((a.d.occTarget||0)-(b.d.occTarget||0));
       case'lastOcc':const av=a.lastOcc==null?-999:a.lastOcc,bv=b.lastOcc==null?-999:b.lastOcc;return dir*(av-bv);
+      case'lastStayOcc':const as=a.lastStayOcc==null?-999:a.lastStayOcc,bs=b.lastStayOcc==null?-999:b.lastStayOcc;return dir*(as-bs);
       default:return dir*((a.mgtRate||0)-(b.mgtRate||0));
     }
   });
@@ -1507,7 +1513,8 @@ function renderFeeTrackPage() {
     <th data-k="revAct">当月实际营收${arrow('revAct')}</th>
     <th data-k="revRate">营收完成率${arrow('revRate')}</th>
     <th data-k="occTarget">出租率目标OCC${arrow('occTarget')}</th>
-    <th data-k="lastOcc">最新OCC${arrow('lastOcc')}</th>
+    <th data-k="lastOcc">最新综合OCC${arrow('lastOcc')}</th>
+    <th data-k="lastStayOcc">最新过夜OCC${arrow('lastStayOcc')}</th>
     <th>状态</th>
   </tr></thead>`;
   const body=sorted.map(r=>{
@@ -1529,6 +1536,7 @@ function renderFeeTrackPage() {
       <td class="${r.revRate!=null&&(r.revRate>=1?'ok':r.revRate>=0.8?'warn':'bad')}">${r.revRate!=null?pct(r.revRate):'—'}</td>
       <td>${hasOcc?pct(r.d.occTarget):'—'}</td>
       <td class="${hasOcc?(occOk?'ok':'bad'):''}">${r.lastOcc!=null?pct(r.lastOcc):'—'}</td>
+      <td>${r.lastStayOcc!=null?pct(r.lastStayOcc):'—'}</td>
       <td>${statusPill}</td>
     </tr>`}).join('');
   el.innerHTML='<div class="ft-filt-bar">'
