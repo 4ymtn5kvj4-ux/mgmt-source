@@ -628,11 +628,13 @@
           }
           function getTotal(y) {
             var a = periodStat([y]);
+            if (scope === 'group') return a;
             if (isMultiRegion) return a.byRegion[subName];
-            if (isRegionChannels) return a.byRegion[name];
+            if (isRegionChannels) return a.byRegion[S.org.regions[0]];
             if (isMultiBrand) return a.byBrand[subName];
+            if (scope === 'brand') return a.byBrand[S.org.brands[0]];
             if (scope === 'hotel') return a.byHotel[hotelCode];
-            // 单品牌
+            // 单品牌兜底
             return a.byBrand[name];
           }
           function getVal(dim, total) {
