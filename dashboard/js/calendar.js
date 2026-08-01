@@ -10,6 +10,7 @@
   if (!D) { console.warn('[calendar] 未找到 CALENDAR_DATA'); return; }
 
   /* ---------- 开业时间索引（交叉 DASHBOARD_DATA.hotels.open） ---------- */
+  var allOpenMonths = {}; // 当前日历门店可用的全部开业月份，用于判断「全选」是否等价于「无筛选」
   var openDateMap = {};
   (function buildOpenDateMap() {
     var DH = window.DASHBOARD_DATA;
@@ -72,8 +73,13 @@
     }
     var hasBrands = state.brands && state.brands.length > 0;
     var hasZones = state.zones && state.zones.length > 0;
+    // 当选中月份覆盖了全部可用开业月份时，等价于无筛选，仍走预聚合快捷路径
+    var allMonthKeys = Object.keys(allOpenMonths);
+    var isSelectAll = state.openMonths.length > 0 && allMonthKeys.length > 0 &&
+      state.openMonths.length === allMonthKeys.length &&
+      state.openMonths.every(function (m) { return allOpenMonths[m]; });
     // 无开业时间筛选时走预聚合的快捷序列
-    if (state.openMonths.length === 0) {
+    if (state.openMonths.length === 0 || isSelectAll) {
       if (hasBrands && hasZones) {
         codes = D.storeList.filter(function (x) { return state.brands.indexOf(x.brand) >= 0 && state.zones.indexOf(x.zone) >= 0; })
           .map(function (x) { return x.code; });
@@ -458,11 +464,11 @@
   function initOpenMonthControl() {
     var btn = $('calOpenMonth'), pop = $('popCalOpenMonth'), txt = btn.querySelector('.msel-txt');
     // 从 DASHBOARD_DATA 抽取可用的开业年月（仅保留在经营日历门店列表中的）
-    var monthSet = {}, yearSet = {};
+    allOpenMonths = {}; var yearSet = {};
     D.storeList.forEach(function (s) {
       var m = getOpenMonth(s.code);
       if (!m) return;
-      monthSet[m] = true; yearSet[m.slice(0, 4)] = true;
+      allOpenMonths[m] = true; yearSet[m.slice(0, 4)] = true;
     });
     var years = Object.keys(yearSet).sort().reverse();
     if (years.length === 0) {
@@ -480,7 +486,7 @@
         var yAll = true, yAny = false;
         for (var m = 1; m <= 12; m++) {
           var ym = y + '-' + ('0' + m).slice(-2);
-          var has = !!monthSet[ym];
+          var has = !!allOpenMonths[ym];
           var checked = !!sel[ym];
           var cb = pop.querySelector('input[data-ym="' + ym + '"]');
           if (cb) { cb.checked = checked; cb.parentNode.classList.toggle('checked', checked); }
@@ -498,7 +504,7 @@
         var monthsHtml = '';
         for (var m = 1; m <= 12; m++) {
           var ym = y + '-' + ('0' + m).slice(-2);
-          if (!monthSet[ym]) continue;
+          if (!allOpenMonths[ym]) continue;
           monthsHtml += '<label data-ym="' + ym + '"><input type="checkbox" data-ym="' + ym + '" value="' + ym + '">' + m + '月</label>';
         }
         return '<div class="cal-open-year"><label><input type="checkbox" data-year="' + y + '" value="' + y + '">' + y + '年</label></div>' +
@@ -511,7 +517,7 @@
         var y = ycb.value, add = ycb.checked, changed = false;
         for (var m = 1; m <= 12; m++) {
           var ym = y + '-' + ('0' + m).slice(-2);
-          if (!monthSet[ym]) continue;
+          if (!allOpenMonths[ym]) continue;
           var idx = state.openMonths.indexOf(ym);
           if (add && idx < 0) { state.openMonths.push(ym); changed = true; }
           else if (!add && idx >= 0) { state.openMonths.splice(idx, 1); changed = true; }
@@ -535,11 +541,11 @@
         if (act === 'all') {
           var existing = {};
           state.openMonths.forEach(function (m) { existing[m] = true; });
-          Object.keys(monthSet).forEach(function (m) { if (!existing[m]) state.openMonths.push(m); });
+          Object.keys(allOpenMonths).forEach(function (m) { if (!existing[m]) state.openMonths.push(m); });
         } else if (act === 'clear') {
           state.openMonths = [];
         } else if (act === 'invert') {
-          var allMonths = Object.keys(monthSet).sort();
+          var allMonths = Object.keys(allOpenMonths).sort();
           var selected = {};
           state.openMonths.forEach(function (m) { selected[m] = true; });
           var result = [];
