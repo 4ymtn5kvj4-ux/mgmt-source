@@ -67,11 +67,13 @@ STEPS = [
     ("build_ops.py", True, "合并实际经营数据（PMS 经营简报）"),
     ("merge_touliu.py", True, "合并真实投流复盘数据"),
     ("build_fee_detail.py", True, "重建门店管理费明细（保底目标）"),
-    ("build_guest_source.py", True, "重建客源结构（当年 byMonth）"),
-    ("build_guest_2025.py", True, "重建客源结构（2025 byMonth）"),
+    # build_calendar 必须排在 build_guest_source 之前：它只写独立文件 calendar_data.js，
+    # 而客源脚本要用其中最新的 code->zone 映射来剔除第六战区。
+    ("build_calendar.py", True, "重建门店经营日历数据（calendar_data.js，来自经营日历 Excel）"),
+    ("build_guest_source.py", True, "重建客源结构（每日明细聚合，byMonth）"),
+    ("build_guest_2025.py", True, "重建客源结构（2025 byMonth，每日明细齐全时自动跳过）"),
     ("build_2025.py", True, "导入 2025 全年历史数据（必须最后，恢复同比）"),
     ("build_activity.py", True, "重建营销活动参与数据"),
-    ("build_calendar.py", True, "重建门店经营日历数据（calendar_data.js，来自经营日历 Excel）"),
     ("sync_deploy.py", False, "自动同步看板（含经营日历）到 deploy 仓库并推送线上"),
 ]
 

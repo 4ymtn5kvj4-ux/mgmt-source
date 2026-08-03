@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客源与经营日历数据修复报告 · 2026-08-03</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --line:#e3e6ea; --tx:#1c2024; --tx2:#5b636c;
+    --ok:#0d8a4f; --okbg:#e8f6ee; --bad:#c92a2a; --badbg:#fdecec;
+    --warn:#a15c00; --warnbg:#fff5e0; --accent:#1a5fb4; --accentbg:#e8f0fb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px;background:var(--bg);color:var(--tx);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.65;font-size:14px}
+  .wrap{max-width:960px;margin:0 auto}
+  h1{font-size:24px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--tx2);font-size:13px;margin-bottom:26px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:18px}
+  h2{font-size:16px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line);letter-spacing:-.2px}
+  h3{font-size:14px;margin:18px 0 8px;color:var(--tx)}
+  p{margin:8px 0}
+  .lead{font-size:15px;background:var(--accentbg);border-left:3px solid var(--accent);
+    padding:12px 16px;border-radius:0 6px 6px 0;margin:0 0 18px}
+  code{background:#eef0f3;padding:1px 6px;border-radius:4px;font-size:12.5px;
+    font-family:"SFMono-Regular",Consolas,monospace}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+  th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}
+  th{background:#f0f2f5;font-weight:600;color:var(--tx2);font-size:12px;text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  tbody tr:hover{background:#fafbfc}
+  .ok{color:var(--ok);font-weight:600}
+  .bad{color:var(--bad);font-weight:600}
+  .tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600}
+  .tag-ok{background:var(--okbg);color:var(--ok)}
+  .tag-bad{background:var(--badbg);color:var(--bad)}
+  .tag-warn{background:var(--warnbg);color:var(--warn)}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:4px 0 6px}
+  .kpi div{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .kpi .n{font-size:21px;font-weight:700;letter-spacing:-.5px}
+  .kpi .l{font-size:11.5px;color:var(--tx2);margin-top:2px}
+  .note{background:var(--warnbg);border-left:3px solid var(--warn);padding:12px 16px;
+    border-radius:0 6px 6px 0;margin:14px 0}
+  .proof{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+  ul{margin:8px 0;padding-left:20px}
+  li{margin:5px 0}
+  .files{font-size:12.5px;color:var(--tx2);font-family:"SFMono-Regular",Consolas,monospace;
+    background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>客源与经营日历数据修复报告</h1>
+<div class="sub">2026-08-03 · 全量重跑管线 + 区间导出污染修复</div>
+
+<div class="lead">
+<strong>结论先说：客源数据一直是对的，真正出问题的是经营日历。</strong>
+有 13 份日报 Excel 导出时区间选错，装的是<strong>两天累计</strong>而非单日数据，导致日历侧凭空多出一倍间夜，
+反过来让客源看起来「少了」。现已全部还原，19 个月客源与日历偏差归零。
+</div>
+
+<div class="card">
+<h2>一、修复成果</h2>
+<div class="kpi">
+  <div><div class="n ok">19</div><div class="l">客源月份全部对齐</div></div>
+  <div><div class="n ok">≤0.02%</div><div class="l">最大偏差（原 21%）</div></div>
+  <div><div class="n">13</div><div class="l">日历区间文件已还原</div></div>
+  <div><div class="n">0</div><div class="l">第六战区泄漏门店</div></div>
+</div>
+</div>
+
+<div class="card">
+<h2>二、问题是怎么找到的</h2>
+
+<h3>第 1 步：重跑后仍有 3 个月对不上</h3>
+<p>19 个月里 16 个月与经营日历完全一致，但这 3 个月差得离谱：</p>
+<table>
+<thead><tr><th>月份</th><th>客源间夜</th><th>日历间夜</th><th>偏差</th></tr></thead>
+<tbody>
+<tr><td>2025-07</td><td>263,280</td><td>271,230</td><td class="bad">−2.9%</td></tr>
+<tr><td>2025-08</td><td>280,445</td><td>355,600</td><td class="bad">−21.1%</td></tr>
+<tr><td>2025-09</td><td>226,054</td><td>256,712</td><td class="bad">−11.9%</td></tr>
+</tbody>
+</table>
+
+<h3>第 2 步：逐日拆解，发现极其规律的异常</h3>
+<p>把这 3 个月按天拆开，找到 13 个异常日。它们的特征反常到不可能是巧合：</p>
+<ul>
+<li><strong>门店数完全一致</strong>（151 家 vs 151 家）——不是缺门店</li>
+<li><strong>客源恰好只有日历的约 50%</strong>——不是零散误差</li>
+<li>异常日期呈<strong>隔天分布</strong>（08-06、08-08、08-10…）——像是某种系统性操作</li>
+</ul>
+
+<h3>第 3 步：打开源文件，真凶现形</h3>
+<p>日报 Excel 首行写着「查询日期」。对比相邻两天：</p>
+<div class="proof">
+<code>2025-08-05.xlsx</code> → 查询日期：2025-08-05 <strong>至</strong> 2025-08-05　<span class="tag tag-ok">单日 ✓</span><br>
+<code>2025-08-06.xlsx</code> → 查询日期：<strong>2025-08-05</strong> 至 2025-08-06　<span class="tag tag-bad">两天累计 ✗</span>
+</div>
+<p>08-06 那份导出时把起始日期多选了一天，所以整份文件的数值都是两天之和。
+门店 MS-TDZB 在该文件里可用房数 = 272、物理房量 = 224，而正常值是 136 / 112 —— 正好翻倍。</p>
+
+<div class="proof">
+<strong>决定性验证：</strong>MS-TDZB 区间值 261 − 08-05 单日值 137 = <strong class="ok">124</strong>，
+与客源侧该店 08-06 的 <strong class="ok">124</strong> 完全一致。
+<div style="margin-top:6px;color:var(--tx2)">⇒ 客源没错，是日历多算了。</div>
+</div>
+
+<h3>受污染的 13 份文件</h3>
+<p>全量扫描 579 份日报，精确锁定（全部是「前一天~当天」的 2 天区间）：</p>
+<div class="files">
+2025-07-28 ｜ 2025-08-06、08、10、12、14、16、18、20 ｜ 2025-09-09、11、13、15
+</div>
+</div>
+
+<div class="card">
+<h2>三、怎么修的</h2>
+
+<h3>经营日历：区间累计还原为单日</h3>
+<p><code>build_calendar.py</code> 重写为三遍式解析：</p>
+<ul>
+<li><strong>第一遍</strong>：逐文件读门店级原始值，并从 Excel 内部解析首行「查询日期：A 至 B」得到区间天数</li>
+<li><strong>第二遍</strong>：单日文件直接采信；区间文件用 <strong>区间累计 − 区间内前序各天的单日值</strong> 还原当天真实值。
+出租率、ADR 等比率列<strong>按还原后的房量重算</strong>（区间口径的原始比率不可沿用）</li>
+<li><strong>第三遍</strong>：由还原后的单日数据重建集团 / 品牌 / 战区 / 门店全部序列</li>
+</ul>
+<p>若某天缺前序单日数据无法还原，会保留原值并显式告警。本次 13 天<strong>全部还原成功，0 遗漏</strong>。</p>
+
+<h3>顺带修掉的 3 个管线隐患</h3>
+<ul>
+<li><strong>客源月份枚举失效</strong>：原逻辑靠 <code>客源结构/{年}年客源渠道/</code> 目录枚举月份，但该目录已被删除。
+若直接重跑，客源会整块写不进去（而前置步骤会重置数据文件）＝ 客源全丢。
+已改为以<strong>每日明细</strong>为准推导月份。</li>
+<li><strong>执行顺序错位</strong>：客源需要用日历的门店→战区映射来剔除第六战区，但日历原本排在客源之后，
+等于用的是上一轮的旧映射。已将日历提前。</li>
+<li><strong>镜像步骤靠手动</strong>：看板实际加载的是 <code>data_latest.js</code>，但所有脚本只写 <code>data.js</code>，
+历史上多次因漏镜像导致「跑完了但页面还是旧数据」。现已固化进同步流程，自动执行。</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>四、修复后全月校验</h2>
+<table>
+<thead><tr><th>月份</th><th>门店</th><th>客源间夜</th><th>日历间夜</th><th>偏差</th><th>OTA 间夜</th><th>OTA 占比</th></tr></thead>
+<tbody>
+<tr><td>2025-01</td><td>122</td><td>183,855</td><td>183,855</td><td class="ok">0.00%</td><td>108,818</td><td>59.2%</td></tr>
+<tr><td>2025-02</td><td>121</td><td>180,246</td><td>180,246</td><td class="ok">0.00%</td><td>107,576</td><td>59.7%</td></tr>
+<tr><td>2025-03</td><td>124</td><td>188,930</td><td>188,975</td><td class="ok">−0.02%</td><td>105,406</td><td>55.8%</td></tr>
+<tr><td>2025-04</td><td>130</td><td>198,896</td><td>198,915</td><td class="ok">−0.01%</td><td>113,225</td><td>56.9%</td></tr>
+<tr><td>2025-05</td><td>139</td><td>221,042</td><td>221,042</td><td class="ok">0.00%</td><td>129,289</td><td>58.5%</td></tr>
+<tr><td>2025-06</td><td>145</td><td>218,597</td><td>218,597</td><td class="ok">0.00%</td><td>124,118</td><td>56.8%</td></tr>
+<tr><td>2025-07</td><td>150</td><td>263,280</td><td>263,280</td><td class="ok">0.00%</td><td>156,258</td><td>59.4%</td></tr>
+<tr><td>2025-08</td><td>151</td><td>280,445</td><td>280,445</td><td class="ok">0.00%</td><td>171,234</td><td>61.1%</td></tr>
+<tr><td>2025-09</td><td>154</td><td>226,054</td><td>226,054</td><td class="ok">0.00%</td><td>130,304</td><td>57.6%</td></tr>
+<tr><td>2025-10</td><td>158</td><td>257,753</td><td>257,762</td><td class="ok">0.00%</td><td>155,441</td><td>60.3%</td></tr>
+<tr><td>2025-11</td><td>158</td><td>232,343</td><td>232,343</td><td class="ok">0.00%</td><td>129,699</td><td>55.8%</td></tr>
+<tr><td>2025-12</td><td>159</td><td>232,064</td><td>232,064</td><td class="ok">0.00%</td><td>129,439</td><td>55.8%</td></tr>
+<tr><td>2026-01</td><td>161</td><td>239,210</td><td>239,211</td><td class="ok">0.00%</td><td>137,692</td><td>57.6%</td></tr>
+<tr><td>2026-02</td><td>170</td><td>257,718</td><td>257,769</td><td class="ok">−0.02%</td><td>164,917</td><td>64.0%</td></tr>
+<tr><td>2026-03</td><td>170</td><td>251,530</td><td>251,530</td><td class="ok">0.00%</td><td>147,977</td><td>58.8%</td></tr>
+<tr><td>2026-04</td><td>174</td><td>275,053</td><td>275,052</td><td class="ok">0.00%</td><td>163,285</td><td>59.4%</td></tr>
+<tr><td>2026-05</td><td>176</td><td>285,068</td><td>285,088</td><td class="ok">−0.01%</td><td>163,814</td><td>57.5%</td></tr>
+<tr><td>2026-06</td><td>181</td><td>274,683</td><td>274,683</td><td class="ok">0.00%</td><td>155,398</td><td>56.6%</td></tr>
+<tr><td>2026-07</td><td>184</td><td>334,157</td><td>334,157</td><td class="ok">0.00%</td><td>193,197</td><td>57.8%</td></tr>
+</tbody>
+</table>
+<p style="color:var(--tx2);font-size:12.5px;margin-top:10px">
+2026-08 仅有 2 天数据（不足整月），按规则跳过，不纳入月度统计。
+</p>
+</div>
+
+<div class="card">
+<h2>五、部署状态</h2>
+<table>
+<thead><tr><th>提交</th><th style="text-align:left">内容</th><th style="text-align:left">状态</th></tr></thead>
+<tbody>
+<tr><td style="text-align:left"><code>b55c4a4</code></td><td style="text-align:left">客源数据（data.js + data_latest.js）</td><td style="text-align:left"><span class="tag tag-ok">已推送</span></td></tr>
+<tr><td style="text-align:left"><code>2eaf82c</code></td><td style="text-align:left">经营日历区间修正（calendar_data.js）</td><td style="text-align:left"><span class="tag tag-ok">已推送</span></td></tr>
+</tbody>
+</table>
+
+<div class="note">
+<strong>⚠️ 需要你手动做一步</strong><br>
+Render 的自动部署 webhook 经常不触发。请到 Render 控制台 →
+<strong>Deploys → Manual Deploy → Deploy latest commit</strong> 手动触发一次，线上才会真正更新。
+</div>
+</div>
+
+<div class="card">
+<h2>六、后续建议</h2>
+<ul>
+<li><strong>导出日报时注意区间</strong>：起止日期必须是同一天。本次 13 份文件都是起始日多选了一天。
+不过管线现在会自动识别并还原，即使再出现也不会污染数据。</li>
+<li><strong>下次「数据对不上」的排查顺序</strong>：先扫日报 Excel 的「查询日期」区间，再怀疑客源。
+这次的经验是——看起来客源少了一半，实际是日历多了一倍。</li>
+<li><strong>源码仓库待提交</strong>：<code>build_calendar.py</code>、<code>build_guest_source.py</code>、
+<code>build_guest_2025.py</code>、<code>run_pipeline.py</code>、<code>sync_deploy.py</code> 的改动还没 commit，需要的话我来处理。</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>

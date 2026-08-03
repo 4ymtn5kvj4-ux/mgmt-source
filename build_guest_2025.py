@@ -5,9 +5,12 @@
 依赖: openpyxl (无需 venv)
 """
 import openpyxl, json, os, re, sys, copy
+import glob as _glob
+import calendar as _calendar
 
 DATA_JS = 'dashboard/js/data.js'
 SRC_DIR = '客源结构/2025年客源渠道'
+DAILY_DIR = '客源结构/客源结构表'
 
 def fnum(v):
     """安全转数字"""
@@ -180,6 +183,16 @@ def main():
         
         if not os.path.exists(fpath):
             print(f'MISSING: {fname}，跳过')
+            skipped += 1
+            continue
+        
+        # 守卫：每日明细（客源结构表）是权威源，月度汇总存在残缺。
+        # 若该月每日文件近乎齐全（build_guest_source 已按每日明细写入），此处不得覆盖。
+        exp_days = _calendar.monthrange(2025, month)[1]
+        daily_n = len([f for f in _glob.glob(os.path.join(DAILY_DIR, f'2025-{month:02d}-*.xlsx'))
+                       if not os.path.basename(f).startswith('~$')])
+        if daily_n >= exp_days - 1:
+            print(f'SKIP: 2025年{month}月 已由每日明细聚合({daily_n}/{exp_days}天)，不用月度汇总覆盖')
             skipped += 1
             continue
         

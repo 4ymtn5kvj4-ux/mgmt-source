@@ -22,7 +22,7 @@ dashboard/js/data.js 的 meta.guestSource.byMonth[ym] = {label, hotels}。
 
 策略：仅覆盖解析到的月份（同名 ym 更新），不删除 byMonth 中其它月份；保留 sel。
 """
-import openpyxl, json, os, re, glob, io, zipfile
+import openpyxl, json, os, re, glob, io, zipfile, calendar
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DASH = os.path.join(BASE, 'dashboard', 'js', 'data.js')
@@ -122,8 +122,10 @@ def month_from_name(bn):
     return 0
 
 
-def parse_file(path, brands, regions):
-    """解析单个月文件，返回 (channels, hotels)。"""
+def parse_file(path, brands, regions, zone_map=None):
+    """解析单个月文件，返回 (channels, hotels)。
+    与 aggregate_from_daily 口径一致：按 zone_map（calendar_data.js code->zone）剔除第六战区，
+    region 优先取 zone_map。"""
     wb = load_workbook_fixed(path)
     ws = wb['sheet1']
     header_rows = []
@@ -159,9 +161,13 @@ def parse_file(path, brands, regions):
         code = str(code).strip()
         if not code:
             continue
+        # 第六战区剔除（与聚合每日明细一致，按 calendar code->zone 权威判定）
+        if zone_map and zone_map.get(code) == EXCLUDE_ZONE:
+            continue
         name = str(row[1] or '') if len(row) > 1 else ''
         brand = brands.get(code) or ''
-        region = regions.get(code) or (str(row[0]).strip() if row[0] else '')
+        region = (zone_map.get(code) or regions.get(code)
+                  or (str(row[0]).strip() if row[0] else ''))
         city, province = parse_city(name)
         gran = {}
         totalContr = 0.0
@@ -206,35 +212,200 @@ def parse_file(path, brands, regions):
     return channels, hotels
 
 
+def load_xlsx(fp):
+    """读取 xlsx（修正 dimension 以便 read_only 读到全部列）。"""
+    raw = open(fp, 'rb').read()
+    z = zipfile.ZipFile(io.BytesIO(raw)); names = z.namelist()
+    sheet = [n for n in names if n.startswith('xl/worksheets/') and n.endswith('.xml')][0]
+    xml = z.read(sheet).decode('utf-8', 'ignore')
+    xml2 = re.sub(r'<dimension ref="[^"]*"/>', '<dimension ref="A1:ZZ1000"/>', xml)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zo:
+        for it in names:
+            zo.writestr(it, xml2.encode() if it == sheet else z.read(it))
+    return openpyxl.load_workbook(io.BytesIO(buf.getvalue()), data_only=True, read_only=True)
+
+
+def load_zone_map():
+    """从 calendar_data.js 的 storeList 取 code->zone，作为第六战区判定的权威来源。
+    只截取 storeList 数组解析，避免把 25MB 的 572 天时间序列整体 load 进内存（省内存、防卡顿）。
+    """
+    cal_path = os.path.join(BASE, 'dashboard', 'js', 'calendar_data.js')
+    if not os.path.exists(cal_path):
+        return {}
+    with open(cal_path, 'r', encoding='utf-8') as f:
+        t = f.read()
+    # 优先：只解析 storeList 数组
+    m = re.search(r'"storeList"\s*:\s*(\[.*?\])\s*,\s*"stores"', t, re.S)
+    if m:
+        try:
+            arr = json.loads(m.group(1))
+            return {s.get('code'): s.get('zone') for s in arr}
+        except Exception:
+            pass
+    # 兜底：整体解析
+    if t.startswith('window.CALENDAR_DATA = '):
+        t = t[len('window.CALENDAR_DATA = '):]
+    if t.endswith(';'):
+        t = t[:-1]
+    cal = json.loads(t[t.find('{'):t.rfind('}') + 1])
+    return {s.get('code'): s.get('zone') for s in cal.get('storeList', [])}
+
+
+EXCLUDE_ZONE = '第六战区'
+DAILY_DIR = os.path.join(BASE, '客源结构', '客源结构表')
+
+
+def aggregate_from_daily(year, month, zone_map, brands):
+    """从 客源结构/客源结构表/{year}-{month:02d}-*.xlsx 每日明细聚合当月客源。
+    用于修正「月度汇总」文件残缺导致总间夜缺失的问题。返回 hotels 列表（已剔除第六战区）。
+    """
+    files = sorted(glob.glob(os.path.join(DAILY_DIR, f'{year}-{month:02d}-*.xlsx')))
+    if not files:
+        return None
+    agg = {}
+    for fp in files:
+        wb = load_xlsx(fp); ws = wb['sheet1']
+        hr = [r for r in ws.iter_rows(min_row=1, max_row=3, values_only=True)]
+        row2 = hr[1]
+        chans = []
+        c = 6
+        while c <= len(row2):
+            nm = row2[c - 1] if c - 1 < len(row2) else None
+            if nm is None:
+                break
+            nm = str(nm).strip()
+            if not nm:
+                break
+            if nm == '酒店小计':
+                c += 7
+                continue
+            chans.append((c - 1, nm))
+            c += 7
+        for r in ws.iter_rows(min_row=4, values_only=True):
+            if not r:
+                continue
+            code = r[2] if len(r) > 2 else None
+            name = r[1] if len(r) > 1 else None
+            if not (code and str(code).strip()):
+                continue
+            code = str(code).strip()
+            name = str(name or '')
+            if '小计' in name:
+                continue
+            if zone_map.get(code) == EXCLUDE_ZONE:
+                continue
+            a = agg.setdefault(code, {'name': name, 'region': zone_map.get(code) or '',
+                                     'channels': {}})
+            for col, chnm in chans:
+                occ = num(r[col] if col < len(r) else None)
+                over = num(r[col + 1] if col + 1 < len(r) else None)
+                rev = num(r[col + 2] if col + 2 < len(r) else None)
+                contr = num(r[col + 4] if col + 4 < len(r) else None)
+                if occ == 0 and rev == 0 and contr == 0:
+                    continue
+                ch = a['channels'].setdefault(chnm, [0.0, 0.0, 0.0, 0.0])
+                ch[0] += occ; ch[1] += over; ch[2] += rev; ch[3] += contr
+        wb.close()
+    hotels = []
+    for code, a in agg.items():
+        gran = {}
+        totOcc = totOver = totRev = totalContr = 0.0
+        for chnm, ch in a['channels'].items():
+            if ch[0] == 0 and ch[2] == 0:
+                continue
+            gran[chnm] = {'occ': ch[0], 'rev': ch[2], 'share': 0, 'contr': round(ch[3], 4)}
+            totOcc += ch[0]; totOver += ch[1]; totRev += ch[2]; totalContr += ch[3]
+        if not gran:
+            continue
+        for g in gran.values():
+            g['share'] = (g['occ'] / totOcc) if totOcc else 0
+        avail = (totOcc / totalContr) if totalContr else 0
+        city, province = parse_city(a['name'])
+        hotels.append({
+            'code': code, 'name': a['name'], 'region': a['region'],
+            'brand': brands.get(code) or '',
+            'province': province, 'city': city,
+            'avail': round(avail, 6),
+            'occ': round(totOcc, 2), 'rev': round(totOver, 2),
+            'contr': round(totalContr, 4), 'share': 1,
+            'gran': gran,
+        })
+    return hotels
+
+
+def enumerate_months():
+    """枚举待处理月份。
+
+    权威源 = 每日明细（客源结构表/YYYY-MM-DD.xlsx）；月度汇总目录仅作回退补充。
+    返回 {(year:int, month:int): 月度汇总路径 or None}
+    """
+    months = {}
+    # 1) 每日明细（权威源）
+    for fp in glob.glob(os.path.join(DAILY_DIR, '*.xlsx')):
+        bn = os.path.basename(fp)
+        if bn.startswith('~$'):
+            continue
+        m = re.match(r'^(\d{4})-(\d{2})-\d{2}\.xlsx$', bn)
+        if m:
+            months.setdefault((int(m.group(1)), int(m.group(2))), None)
+    # 2) 月度汇总（目录若仍存在，登记为回退源）
+    for year in YEARS:
+        src_dir = os.path.join(SRC_ROOT, year + '年客源渠道')
+        if not os.path.isdir(src_dir):
+            continue
+        for fp in glob.glob(os.path.join(src_dir, '*.xlsx')):
+            bn = os.path.basename(fp)
+            if bn.startswith('~$'):
+                continue
+            mm = month_from_name(bn)
+            if mm:
+                months[(int(year), mm)] = fp
+    return months
+
+
 def main():
     D = load_data()
     brands = brand_by_code(D)
     regions = region_by_code(D)
+    zone_map = load_zone_map()
     byMonth = D['meta'].get('guestSource', {}).get('byMonth', {})
     found = []
-    for year in YEARS:
-        src_dir = os.path.join(SRC_ROOT, year + '年客源渠道')
-        if not os.path.isdir(src_dir):
-            print('[跳过] 目录不存在:', src_dir)
-            continue
-        files = [f for f in glob.glob(os.path.join(src_dir, '*.xlsx'))
-                 if not os.path.basename(f).startswith('~$')]
-        for fp in files:
-            bn = os.path.basename(fp)
-            mm = month_from_name(bn)
-            if not mm:
-                print('  [警告] 无法识别月份，跳过:', bn)
-                continue
+    skipped = []
+    months = enumerate_months()
+    if not months:
+        print('[警告] 未发现任何客源数据源（每日明细与月度汇总均为空）')
+    for (year, mm) in sorted(months.keys()):
+        fp = months[(year, mm)]
+        # 优先用「每日明细」聚合（月度汇总文件残缺会导致间夜偏低）
+        # 完整性闸门：每日文件天数近乎齐全（>=应天数-1）才采用，否则回退月度汇总
+        exp_days = calendar.monthrange(year, mm)[1]
+        daily_files = [f for f in glob.glob(os.path.join(DAILY_DIR, f'{year}-{mm:02d}-*.xlsx'))
+                       if not os.path.basename(f).startswith('~$')]
+        use_daily = len(daily_files) >= (exp_days - 1)
+        daily = aggregate_from_daily(str(year), mm, zone_map, brands) if use_daily else None
+
+        if daily:
+            hotels = daily
+            src_label = f'每日明细聚合({len(daily)}店, {len(daily_files)}/{exp_days}天)'
+        elif fp:
             try:
-                ch, hotels = parse_file(fp, brands, regions)
+                _, hotels = parse_file(fp, brands, regions, zone_map)
             except Exception:
                 import traceback
                 traceback.print_exc()
                 continue
-            ym = int(year) * 100 + mm
-            byMonth[str(ym)] = {'label': f'{year}年{mm}月', 'hotels': hotels}
-            found.append((ym, len(hotels), len(ch)))
-            print(f'  {year}年{mm}月 <- {bn} (渠道{len(ch)}，门店{len(hotels)})')
+            src_label = f'月度汇总回退({os.path.basename(fp)}, {len(hotels)}店)'
+        else:
+            # 当月进行中/天数不足，且无月度汇总可回退 → 不写入，避免污染月度对比
+            skipped.append(f'{year}-{mm:02d}({len(daily_files)}/{exp_days}天)')
+            print(f'  [跳过] {year}年{mm}月 仅 {len(daily_files)}/{exp_days} 天且无月度汇总，不纳入')
+            continue
+
+        ym = year * 100 + mm
+        byMonth[str(ym)] = {'label': f'{year}年{mm}月', 'hotels': hotels}
+        found.append((ym, len(hotels)))
+        print(f'  {year}年{mm}月 <- {src_label}')
 
     GS = D['meta'].setdefault('guestSource', {})
     GS['byMonth'] = byMonth
@@ -252,7 +423,9 @@ def main():
         f.write(out)
 
     print('\n=== 完成 ===')
-    print('本次写入 ' + str(len(found)) + ' 个月份: ' + ', '.join(f'{y}({n}店)' for y, n, _ in found))
+    print('本次写入 ' + str(len(found)) + ' 个月份: ' + ', '.join(f'{y}({n}店)' for y, n in found))
+    if skipped:
+        print('未纳入(数据不足): ' + ', '.join(skipped))
     print('byMonth 总月份数: ' + str(len(byMonth)))
 
 

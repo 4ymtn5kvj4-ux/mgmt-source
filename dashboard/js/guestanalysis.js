@@ -1027,9 +1027,13 @@
         var diff = curV - yoyV;
         var rate = diffRate(curV, yoyV);
         cells.push('<td class="ga-num ' + m.bg + '">' + m.fmt(curV) + '</td>');
-        if (showPrev) cells.push('<td class="ga-num ' + m.bg + '">' + m.fmt(prevV) + '</td>');
-        if (showYoyVal) cells.push('<td class="ga-num ' + m.bg + ' ' + yoyColorClass(diff) + '">' + m.sign(diff) + '</td>');
-        if (showYoyRate) cells.push('<td class="ga-num ' + m.bg + ' ' + yoyRateColorClass(rate) + '">' + rateStr(rate) + '</td>');
+        // 2026-08-01 fix: “同期”列统一显示去年同期（yoy），与“同比值/同比率”口径一致
+        // 比率类指标（ADR/占比/贡献率）若去年同期为0且本期>0，说明是新增拆分口径，显示“新增”更直观
+        var isRatio = (m.key === 'adr' || m.key === 'share' || m.key === 'contr');
+        var isNewSplit = isRatio && (!yoyV || yoyV === 0) && curV > 0;
+        if (showPrev) cells.push('<td class="ga-num ' + m.bg + '">' + (isNewSplit ? '—' : m.fmt(yoyV)) + '</td>');
+        if (showYoyVal) cells.push('<td class="ga-num ' + m.bg + ' ' + (isNewSplit ? '' : yoyColorClass(diff)) + '">' + (isNewSplit ? '新增' : m.sign(diff)) + '</td>');
+        if (showYoyRate) cells.push('<td class="ga-num ' + m.bg + '">' + (isNewSplit ? '—' : rateStr(rate)) + '</td>');
       });
       return cells;
     }

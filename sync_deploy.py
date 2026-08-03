@@ -47,7 +47,23 @@ def git(cwd, *args):
     return subprocess.run(list(args), cwd=cwd, capture_output=True, text=True)
 
 
+def mirror_data_latest():
+    """把 data.js 镜像为 data_latest.js。
+
+    所有 build_*.py 只写 data.js，但看板 index.html 实际加载的是 data_latest.js。
+    历史上多次因漏做这一步导致「管线跑完但看板/线上still旧数据」，故固化进同步流程。
+    """
+    src = os.path.join(SRC_JS, "data.js")
+    dst = os.path.join(SRC_JS, "data_latest.js")
+    if not os.path.exists(src):
+        log("  [镜像] 跳过：data.js 不存在")
+        return
+    shutil.copy2(src, dst)
+    log(f"  [镜像] data.js -> data_latest.js ({os.path.getsize(dst):,} 字节)")
+
+
 def copy_dashboard():
+    mirror_data_latest()
     copied = []
     os.makedirs(DST_JS, exist_ok=True)
     for f in sorted(os.listdir(SRC_JS)):
@@ -58,7 +74,7 @@ def copy_dashboard():
         if any(fnmatch.fnmatch(f, p) for p in EXCLUDE_PATTERNS):
             continue
         shutil.copy2(os.path.join(SRC_JS, f), os.path.join(DST_JS, f))
-        copied.append(f)
+        copied.append(os.path.join("js", f))
     shutil.copy2(SRC_CSS, DST_CSS)
     shutil.copy2(SRC_HTML, DST_HTML)
     copied += ["css/style.css", "index.html"]
