@@ -31,7 +31,7 @@ const state = {
   brands: [],            // empty = all
   search: '',
   status: 'all',
-  age: 'all',            // 'all' | '0-2' | '3-4' | '5+'
+  openMonths: [],        // 开业时间多选 ['YYYY-MM', ...]，空=全部
   page: 'home',
   sortKey: 'rev',
   sortDir: 'desc',
@@ -68,16 +68,11 @@ function passFilter(h) {
   if (state.regions.length && !state.regions.includes(h.region)) return false;
   if (state.brands.length && !state.brands.includes(h.brand)) return false;
   if (state.status !== 'all' && h.status !== state.status) return false;
-  if (state.age !== 'all') {
-    const years = yearsSince(h.open);    // 实际满年数：开业日期 → 当前筛选月份参考日(refDate)
-    if (years == null) return false;     // 缺开业日期的店在筛选开启时排除
-    let inRange = false;
-    switch (state.age) {
-      case '0-2': inRange = years <= 2; break;     // 未满3年（0/1/2个整年）
-      case '3-4': inRange = years >= 3 && years <= 4; break;
-      case '5+':  inRange = years >= 5; break;
-    }
-    if (!inRange) return false;
+  if (state.openMonths && state.openMonths.length) {
+    const open = h.open;
+    if (!open) return false;             // 缺开业日期的店在筛选开启时排除
+    const ym = open.slice(0, 7);
+    if (state.openMonths.indexOf(ym) < 0) return false;
   }
   if (state.search) {
     const s = state.search.toLowerCase();
@@ -132,6 +127,20 @@ function yearsSince(openStr, ref) {
   const m = now.getMonth() - d.getMonth();
   if (m < 0 || (m === 0 && now.getDate() < d.getDate())) y--;
   return y;
+}
+
+/* 当前登录用户信息（deploy /board 入口由 server.js 注入 window.__USER__；本地 8080 未注入则视为管理员） */
+const CURRENT_USER = (typeof window !== 'undefined' && window.__USER__) || null;
+function isAdminUser() {
+  if (!CURRENT_USER) return true;                       // 本地开发模式：无用户限制
+  return !!CURRENT_USER.admin && CURRENT_USER.regions && CURRENT_USER.regions.indexOf('*') >= 0;
+}
+function userAllowedRegions() {
+  if (!CURRENT_USER || !CURRENT_USER.regions) return [];
+  return CURRENT_USER.regions.filter(function (r) { return r !== '*'; });
+}
+function isRegionRestricted() {
+  return CURRENT_USER && CURRENT_USER.regions && CURRENT_USER.regions.indexOf('*') < 0 && CURRENT_USER.regions.length > 0;
 }
 
 /* aggregate one hotel over scoped months.

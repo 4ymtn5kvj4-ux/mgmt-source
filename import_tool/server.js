@@ -380,11 +380,14 @@ function serveDashboard(res, relPath) {
   });
 }
 // 把看板首页的静态数据脚本替换为按权限裁剪的接口（仅 /board 生效，不改动原文件）
-function serveBoard(res) {
+function serveBoard(res, u) {
   let html = fs.readFileSync(INDEX_HTML, "utf8");
   html = html.replace('src="js/data_latest.js"', 'src="/api/data"');
   html = html.replace('src="js/activity.js', 'src="/api/activity');
   html = html.replace('src="js/calendar_data.js"', 'src="/api/calendar"');
+  // 注入当前用户信息，供前端判断区域账号权限（storeadv 等模块按此限制分析对象）
+  const userScript = '<script>window.__USER__=' + JSON.stringify(publicUser(u)) + ';</script>';
+  html = html.replace(/<head[^>]*>/i, m => m + '\n' + userScript);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
   res.end(html);
 }
@@ -401,7 +404,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && (url.pathname === "/board" || url.pathname === "/board/")) {
     const u = sessionUser(req);
     if (!u) { res.writeHead(302, { Location: "/login.html" }); return res.end(); }
-    return serveBoard(res);
+    return serveBoard(res, u);
   }
   if (req.method === "GET" && (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/") || url.pathname.startsWith("/libs/"))) {
     return serveDashboard(res, url.pathname);

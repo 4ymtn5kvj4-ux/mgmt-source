@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="group-name" content="湖南慧友酒店集团">
 <title>酒店集团经营管理费及经营效益综合分析驾驶舱</title>
-<link rel="stylesheet" href="css/style.css?20260801vw">
+<link rel="stylesheet" href="css/style.css?20260804i">
 <style>
 .acct-info { background:rgba(30,41,59,0.45); border:1px solid rgba(148,163,184,0.15); border-radius:8px; padding:8px 10px; margin:8px 0; color:#e2e8f0; font-size:12px; }
 .acct-line { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
@@ -99,13 +100,9 @@
           </select>
         </div>
         <div class="fgroup">
-          <label>开业年限</label>
-          <select id="fAge" class="sel">
-            <option value="all">全部</option>
-            <option value="0-2">0-2年</option>
-            <option value="3-4">3-4年</option>
-            <option value="5+">5年以上</option>
-          </select>
+          <label>开业时间</label>
+          <button class="msel" id="fOpenMonth"><span class="msel-txt">全部</span><span class="caret">▾</span></button>
+          <div class="msel-pop cal-open-pop" id="popOpenMonth"></div>
         </div>
         <div class="fgroup btns">
           <button class="btn ghost" id="btnReset">重置</button>
@@ -521,7 +518,7 @@
         </div>
         <div class="ga-fg ga-fg-wide">
           <div class="ga-yoy-head">
-            <label class="ga-cb-lab"><input type="checkbox" id="gaShowYoyRange" checked> 同比时间区间</label>
+            <label class="ga-cb-lab"><input type="checkbox" id="gaShowYoyRange" checked> 对比时间</label>
             <button class="btn ghost sm" id="gaYoyReset" type="button" style="display:none">↺ 恢复自动跟随</button>
           </div>
           <div class="ga-date-range" id="gaYoyRangeWrap">
@@ -552,9 +549,9 @@
       <div class="panel sub"><div class="panel-h"><h4>客源占比</h4>
         <span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <label class="ga-cb-lab"><input type="checkbox" id="gaDonutAdr"> ADR</label>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutPrev"> 同期数值</label>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyVal"> 同比值</label>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyRate"> 同比率</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutPrev"> 对比数值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyVal"> 比值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaDonutYoyRate"> 比率</label>
           <span class="tag">点击联动</span>
         </span>
       </div>
@@ -575,9 +572,11 @@
               <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowAdr" checked> ADR</label>
               <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowShare" checked> 间夜占比</label>
               <label class="ga-cb-lab"><input type="checkbox" id="gaStructShowContr" checked> 贡献率</label>
-              <label class="ga-cb-lab"><input type="checkbox" id="gaStructPrev"> 去年同期数值</label>
-              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyVal"> 同比值</label>
-              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyRate"> 同比率</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructPrev"> 对比时间数值</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyVal"> 比值</label>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructYoyRate"> 比率</label>
+              <span style="border-left:1px solid #e2e8f0;height:14px;margin:0 4px"></span>
+              <label class="ga-cb-lab"><input type="checkbox" id="gaStructHideTotal"> 隐藏集团合计</label>
             </span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -595,9 +594,9 @@
         <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span class="gs-metric-label">指标</span>
           <select id="gaTrendMetric" class="sel sm"><option value="rev">收入</option><option value="adr">ADR</option><option value="share">渠道占比</option><option value="occ">间夜</option><option value="contr">贡献率</option></select>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendPrev"> 同期数值</label>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyVal"> 同比值</label>
-          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyRate"> 同比率</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendPrev"> 对比数值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyVal"> 比值</label>
+          <label class="ga-cb-lab"><input type="checkbox" id="gaTrendYoyRate"> 比率</label>
         </span>
       </div><div class="panel-b"><div class="chart" id="chGaTrend"></div></div></div>
 
@@ -623,7 +622,14 @@
           <div class="sa-head-l">
             <label class="sa-sel-lab">门店</label>
             <select id="saStoreSel" class="sel sm"></select>
-            <span class="sa-sel-hint">与顶部「酒店」筛选联动 · 数据更新后自动展示该门店</span>
+            <label class="sa-sel-lab">分析对象</label>
+            <span class="sa-scope-tabs">
+              <button class="sa-scope-tab active" data-s="store">门店</button>
+              <button class="sa-scope-tab" data-s="group">集团</button>
+              <button class="sa-scope-tab" data-s="region">区域</button>
+            </span>
+            <select id="saRegionSel" class="sel sm" style="display:none;"></select>
+            <span class="sa-sel-hint" id="saScopeHint">「集团」按顶部「区域」筛选器勾选结果分析；「区域」可自选战区，默认跟随所选门店</span>
           </div>
           <div id="saStoreMeta" class="sa-meta"></div>
         </div>
@@ -635,7 +641,7 @@
             <span class="sa-gran-tabs">
               <button class="sa-gran-tab active" data-g="month">按月</button>
               <button class="sa-gran-tab" data-g="quarter">按季</button>
-              <button class="sa-gran-tab" data-g="weekday">按周几</button>
+              <button class="sa-gran-tab" data-g="week">按周</button>
               <button class="sa-gran-tab" data-g="day">按日</button>
             </span>
           </div>
@@ -644,14 +650,14 @@
 
         <div class="sa-2col">
           <div class="panel sub">
-            <div class="panel-h"><h4>渠道结构变化（2026 vs 2025 同期）</h4><span class="tag">间夜占比 / 渠道ADR 同比</span></div>
+            <div class="panel-h"><h4>渠道结构变化（2026 vs 2025 对比）</h4><span class="tag">间夜占比 / 渠道ADR 对比</span></div>
             <div class="panel-b">
               <div class="chart sa-chart-sm" id="saChannelChart"></div>
               <div id="saChannel" class="table-wrap"></div>
             </div>
           </div>
           <div class="panel sub">
-            <div class="panel-h"><h4>本门店年度对比（2026 vs 2025同期）</h4><span class="tag">本门店 vs 去年同期</span></div>
+            <div class="panel-h"><h4>本门店年度对比（2026 vs 2025对比）</h4><span class="tag">本门店 vs 对比期</span></div>
             <div class="panel-b">
               <div class="chart sa-chart-sm" id="saPlatformChart"></div>
               <div id="saPlatform" class="table-wrap"></div>
@@ -927,16 +933,16 @@
 <script src="libs/echarts.min.js"></script>
 <script src="libs/xlsx.full.min.js"></script>
 <script src="js/data_latest.js"></script>
-<script src="js/calendar_data.js?20260801vw"></script>
-<script src="js/calendar.js?20260801vx"></script>
-<script src="js/activity.js?20260801vw"></script>
-<script src="js/datamgr.js?20260801vw"></script>
-<script src="js/util.js?20260801vw"></script>
-<script src="js/charts.js?20260801vw"></script>
-<script src="js/app.js?20260801vy"></script>
-<script src="js/guestanalysis.js?20260801b"></script>
-<script src="js/activitypage.js?20260801vw"></script>
-<script src="js/storeadv.js?20260801vw"></script>
+<script src="js/calendar_data.js?20260804f"></script>
+<script src="js/calendar.js?20260804f"></script>
+<script src="js/activity.js?20260804f"></script>
+<script src="js/datamgr.js?20260804f"></script>
+<script src="js/util.js?20260804n"></script>
+<script src="js/charts.js?20260804f"></script>
+<script src="js/app.js?20260804n"></script>
+<script src="js/guestanalysis.js?20260804f"></script>
+<script src="js/activitypage.js?20260804f"></script>
+<script src="js/storeadv.js?20260804n"></script>
 <!-- 实时刷新：每分钟检查数据版本，有更新则自动重载（仅当经数据服务 /board 访问时生效） -->
 <script>
 (function () {

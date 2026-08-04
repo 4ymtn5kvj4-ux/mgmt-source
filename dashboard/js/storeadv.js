@@ -1,9 +1,10 @@
 /* ============================================================
  * 门店AI分析
- * 自动检索选中门店 2026 YTD 与 2025 同期数据，按 月/季/周几/日 颗粒度分析；
- * 结合客源渠道结构变化、总ADR/渠道ADR；本门店年度对比（2026 vs 2025同期）；
+ * 自动检索选中门店 / 集团 / 区域 2026 YTD 与 2025 同期数据，按 月/季/周/日 颗粒度分析；
+ * 结合客源渠道结构变化、总ADR/渠道ADR；年度对比（2026 vs 2025同期）；
  * 规则引擎生成问题诊断与提升建议；内置渠道政策参考库。
- * 顶部「酒店」筛选联动：顶部筛选哪家门店，本页展示哪家门店。
+ * 顶部「门店」筛选联动：顶部筛选哪家门店，本页以该门店为锚点。
+ * 「分析对象」筛选：门店（单店）/ 集团（全量）/ 区域（可自选战区，默认当前门店所属战区），决定整页分析口径。
  * ============================================================ */
 (function () {
   'use strict';
@@ -12,7 +13,11 @@
   var C = window.CALENDAR_DATA || null;
   var GS = (D.meta && D.meta.guestSource) || null;
 
-  var SA_STATE = { sel: null, gran: 'month' };
+  var SA_STATE = { sel: null, gran: 'month', scope: 'store', region: '' };
+
+  /* 区域账号限制：deploy /board 注入 window.__USER__，本地 8080 无注入则视为管理员 */
+  var RESTRICTED = (typeof isRegionRestricted === 'function') ? isRegionRestricted() : false;
+  var USER_REGIONS = (typeof userAllowedRegions === 'function') ? userAllowedRegions() : [];
 
   /* ---------- 渠道分组：复用「客源结构分析」模块的归并口径（OTA/抖音/商旅/会员/企业会员/散客） ---------- */
   var GA = window.GUEST_ANALYSIS || {};
@@ -23,7 +28,7 @@
     '企业会员': '#f97316', '散客': '#94a3b8', '未归类': '#cbd5e1'
   };
 
-  /* ---------- 周几标签 ---------- */
+  /* ---------- 周标签 ---------- */
   var DOW = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   function dowIdx(d) { return ((d - 1) % 7 + 7) % 7; } // 1=Mon..7=Sun -> 0..6
 
@@ -40,17 +45,33 @@
     return a;
   }
 
-  /* ---------- 月份配对（2026 YTD 与 2025 同期） ---------- */
+  /* ---------- 月份配对（当前年份 vs 去年同期，跟随顶部年份/月份筛选） ---------- */
   function monthsForYear(y) { return (D.meta.months || []).filter(function (m) { return Math.floor(m / 100) === y; }).sort(); }
   function buildPairs() {
-    var m26 = monthsForYear(2026), m25 = monthsForYear(2025);
-    var n = Math.min(m26.length, m25.length), out = [];
-    for (var i = 0; i < n; i++) out.push({ y26: m26[i], y25: m25[i], label: (m26[i] % 100) + '月' });
+    var y = state.year || 2026;
+    var yPrev = y - 1;
+    var mCur = monthsForYear(y), mPrev = monthsForYear(yPrev);
+    if (!mCur.length) return [];
+    if (state.month && state.month.length) {
+      var selected = state.month.map(function (m) { return +m; });
+      mCur = mCur.filter(function (m) { return selected.indexOf(m) >= 0; });
+      if (mPrev.length) mPrev = mPrev.filter(function (m) { return selected.indexOf(y * 100 + (m % 100)) >= 0; });
+    }
+    if (!mPrev.length) return mCur.map(function (m) { return { yCur: m, yPrev: null, label: (m % 100) + '月' }; });
+    var n = Math.min(mCur.length, mPrev.length), out = [];
+    for (var i = 0; i < n; i++) out.push({ yCur: mCur[i], yPrev: mPrev[i], label: (mCur[i] % 100) + '月' });
     return out;
   }
-  var PAIRS = buildPairs();
+  var PAIRS = [];
+  function rebuildPairs() { PAIRS = buildPairs(); }
+  var SA_HOTELS = D.hotels.slice();
+  function rebuildSaHotels() { SA_HOTELS = D.hotels.filter(passFilter); }
 
   /* ---------- 单月指标：优先从「门店经营日历」取，无数据回退 PMS ---------- */
+  function groupName() {
+    var m = document.querySelector('meta[name="group-name"]');
+    return m && m.content ? m.content.trim() : '本酒店集团';
+  }
   function monthMetrics(h, m) {
     return (typeof calendarMonthMetrics === 'function' ? calendarMonthMetrics(h, m) : null);
   }
@@ -59,17 +80,49 @@
     months.forEach(function (m) { var x = monthMetrics(h, m); if (!x) return; rev += x.rev; avail += x.avail; sold += x.sold; cnt++; });
     return { rev: rev, avail: avail, sold: sold, cnt: cnt, occ: avail ? sold / avail : null, adr: sold ? rev / sold : null, revpar: avail ? rev / avail : null };
   }
+  function aggMonthsHotels(hotels, months) {
+    var rev = 0, avail = 0, sold = 0, cnt = 0;
+    hotels.forEach(function (h) {
+      months.forEach(function (m) { var x = monthMetrics(h, m); if (!x) return; rev += x.rev; avail += x.avail; sold += x.sold; cnt++; });
+    });
+    return { rev: rev, avail: avail, sold: sold, cnt: cnt, occ: avail ? sold / avail : null, adr: sold ? rev / sold : null, revpar: avail ? rev / avail : null };
+  }
 
-  /* ---------- 选中门店 ---------- */
+  /* ---------- 分析对象（scope），均基于 SA_HOTELS（已跟随顶部筛选） ---------- */
   function saGetHotel() {
+    var pool = SA_HOTELS.length ? SA_HOTELS : D.hotels;
     var s = '';
     try { s = ((typeof state !== 'undefined' && state && state.search) || '').trim().toLowerCase(); } catch (e) { s = ''; }
     if (s) {
-      var hit = D.hotels.find(function (h) { return h.name.toLowerCase().indexOf(s) >= 0 || h.id.toLowerCase() === s || h.id.toLowerCase().indexOf(s) >= 0; });
+      var hit = pool.find(function (h) { return h.name.toLowerCase().indexOf(s) >= 0 || h.id.toLowerCase() === s || h.id.toLowerCase().indexOf(s) >= 0; });
       if (hit) { SA_STATE.sel = hit.id; return hit; }
     }
-    if (SA_STATE.sel) { var h2 = D.hotels.find(function (h) { return h.id === SA_STATE.sel; }); if (h2) return h2; }
-    return D.hotels[0];
+    if (SA_STATE.sel) { var h2 = pool.find(function (h) { return h.id === SA_STATE.sel; }); if (h2) return h2; }
+    return pool[0] || D.hotels[0];
+  }
+  // 计算当前分析对象：门店 / 集团 / 区域
+  function saTarget() {
+    var h = saGetHotel();
+    var scope = SA_STATE.scope || 'store';
+    if (scope === 'group') {
+      return { kind: 'group', name: '集团', hotels: SA_HOTELS.slice(), h: h, region: null };
+    }
+    if (scope === 'region') {
+      var region = SA_STATE.region || h.region || '';
+      var hotels = SA_HOTELS.filter(function (x) { return x.region === region; });
+      return { kind: 'region', name: region || '区域', hotels: hotels, h: h, region: region };
+    }
+    return { kind: 'store', name: h.name, hotels: [h], h: h, region: h.region };
+  }
+  // 合并分析对象的每日经营日历（用于按周/按日）
+  function saTargetCal(t) {
+    if (t.kind === 'store') return (C && C.stores && C.stores[t.h.id]) ? C.stores[t.h.id] : null;
+    var merged = [];
+    t.hotels.forEach(function (h) {
+      var cal = (C && C.stores && C.stores[h.id]) ? C.stores[h.id] : null;
+      if (cal) cal.forEach(function (d) { merged.push(d); });
+    });
+    return merged.length ? merged : null;
   }
   function gsHotel(ym, name) {
     if (!GS || !GS.byMonth[ym]) return null;
@@ -91,7 +144,7 @@
     return { prov: prov || '—', city: city || '—' };
   }
 
-  /* ---------- 渠道聚合（按门店名 + 月份集合） ---------- */
+  /* ---------- 渠道聚合（按门店名 + 月份集合 / 多门店集合） ---------- */
   function channelAgg(name, months) {
     var map = {}; // channel -> {occ,rev}
     months.forEach(function (ym) {
@@ -99,6 +152,19 @@
       Object.keys(gh.gran).forEach(function (ch) {
         var g = gh.gran[ch]; map[ch] = map[ch] || { occ: 0, rev: 0 };
         map[ch].occ += (g.occ || 0); map[ch].rev += (g.rev || 0);
+      });
+    });
+    return map;
+  }
+  function channelAggHotels(hotels, months) {
+    var map = {};
+    months.forEach(function (ym) {
+      hotels.forEach(function (h) {
+        var gh = gsHotel(ym, h.name); if (!gh || !gh.gran) return;
+        Object.keys(gh.gran).forEach(function (ch) {
+          var g = gh.gran[ch]; map[ch] = map[ch] || { occ: 0, rev: 0 };
+          map[ch].occ += (g.occ || 0); map[ch].rev += (g.rev || 0);
+        });
       });
     });
     return map;
@@ -111,7 +177,7 @@
     return out;
   }
 
-  /* ---------- 本门店年度对比（2026 vs 2025同期） ---------- */
+  /* ---------- 年度对比（2026 vs 2025同期） ---------- */
   function storeYoY(a26, a25) {
     return {
       occ: { v26: a26.occ, v25: a25.occ, diff: (a26.occ != null && a25.occ != null) ? (a26.occ - a25.occ) : null },
@@ -135,30 +201,45 @@
    * 渲染入口
    * ============================================================ */
   function renderStoreAdv() {
-    var h = saGetHotel();
-    if (!h) return;
-    var m26 = PAIRS.map(function (p) { return p.y26; });
-    var m25 = PAIRS.map(function (p) { return p.y25; });
-    var a26 = aggMonths(h, m26), a25 = aggMonths(h, m25);
-    var geo = provinceCity(h);
-    var cal = (C && C.stores && C.stores[h.id]) ? C.stores[h.id] : null;
+    rebuildPairs();
+    rebuildSaHotels();
+    var t = saTarget();
+    var mCur = PAIRS.map(function (p) { return p.yCur; });
+    var mPrev = PAIRS.map(function (p) { return p.yPrev; }).filter(Boolean);
+    var a26 = aggMonthsHotels(t.hotels, mCur), a25 = aggMonthsHotels(t.hotels, mPrev);
+    var geo = t.kind === 'store' ? provinceCity(t.h) : { prov: '—', city: (t.kind === 'region' ? t.name : '—') };
+    var cal = saTargetCal(t);
 
-    renderStoreBar(h, geo, cal);
-    renderKPI(h, a26, a25);
-    renderGranChart(h, cal);
-    renderChannelPanel(h, m26, m25);
-    renderPlatformPanel(h, a26, a25);
-    renderAdvice(h, a26, a25, geo, cal);
-    renderPolicyPanel(h);
+    renderStoreBar(t, geo, cal);
+    renderKPI(t, a26, a25);
+    renderGranChart(t);
+    renderChannelPanel(t, mCur, mPrev);
+    renderPlatformPanel(t, a26, a25);
+    renderAdvice(t, a26, a25, geo, cal);
+    renderPolicyPanel(t);
   }
 
   /* ---------- 门店信息条 + 门店下拉 ---------- */
-  function renderStoreBar(h, geo, cal) {
+  function renderStoreBar(t, geo, cal) {
     var sel = document.getElementById('saStoreSel');
-    if (sel && !sel._built) {
-      sel._built = true;
+    if (sel) {
+      if (!sel._built) {
+        sel._built = true;
+        sel.addEventListener('change', function () {
+          SA_STATE.sel = this.value;
+          // 与顶部「酒店」筛选联动：同步全局筛选状态，使其它页面也一致
+          try {
+            if (typeof state !== 'undefined' && state) {
+              var hh = SA_HOTELS.find(function (x) { return x.id === this.value; }.bind(this));
+              state.search = hh ? hh.name : '';
+              var fi = document.getElementById('fHotel'); if (fi) fi.value = state.search;
+            }
+          } catch (e) {}
+          renderStoreAdv();
+        });
+      }
       var byRegion = {};
-      D.hotels.forEach(function (x) { (byRegion[x.region] = byRegion[x.region] || []).push(x); });
+      SA_HOTELS.forEach(function (x) { (byRegion[x.region] = byRegion[x.region] || []).push(x); });
       var html = '';
       Object.keys(byRegion).sort().forEach(function (rg) {
         html += '<optgroup label="' + rg + '">';
@@ -168,38 +249,71 @@
         html += '</optgroup>';
       });
       sel.innerHTML = html;
-      sel.addEventListener('change', function () {
-        SA_STATE.sel = this.value;
-        // 与顶部「酒店」筛选联动：同步全局筛选状态，使其它页面也一致
-        try {
-          if (typeof state !== 'undefined' && state) {
-            var hh = D.hotels.find(function (x) { return x.id === this.value; }.bind(this));
-            state.search = hh ? hh.name : '';
-            var fi = document.getElementById('fHotel'); if (fi) fi.value = state.search;
-          }
-        } catch (e) {}
+      sel.value = t.h.id;
+    }
+    // 区域下拉：scope=region 时展示，允许用户自选战区；区域账号仅可见授权战区
+    var rsel = document.getElementById('saRegionSel');
+    if (rsel && !rsel._built) {
+      rsel._built = true;
+      var regions = RESTRICTED && USER_REGIONS.length
+        ? USER_REGIONS.slice().sort()
+        : Array.from(new Set(D.hotels.map(function (x) { return x.region; }).filter(Boolean))).sort();
+      rsel.innerHTML = regions.map(function (rg) { return '<option value="' + rg + '">' + rg + '</option>'; }).join('');
+      rsel.addEventListener('change', function () {
+        SA_STATE.region = this.value;
         renderStoreAdv();
       });
     }
-    if (sel) sel.value = h.id;
+    if (rsel) {
+      // 区域账号且仅有一个授权战区时，直接隐藏战区下拉（无需选择）
+      var singleRegion = RESTRICTED && USER_REGIONS.length === 1;
+      if (singleRegion) {
+        rsel.style.display = 'none';
+        SA_STATE.region = USER_REGIONS[0];
+      } else {
+        rsel.style.display = (t.kind === 'region') ? '' : 'none';
+        if (t.kind === 'region') {
+          if (SA_STATE.region) rsel.value = SA_STATE.region;
+          else if (t.region) { rsel.value = t.region; SA_STATE.region = t.region; }
+        }
+      }
+    }
     var meta = document.getElementById('saStoreMeta');
     if (meta) {
       var calOk = cal ? '已接入每日经营' : '无每日明细';
-      meta.innerHTML =
-        chip('品牌', h.brand) + chip('区域', h.region) + chip('省份', geo.prov) + chip('城市', geo.city) +
-        chip('状态', h.status || '—') + chip('开业', h.open || '—') + chip('房量', (h.rooms || '—') + ' 间') + chip('数据', calOk);
+      if (t.kind === 'store') {
+        meta.innerHTML =
+          chip('品牌', t.h.brand) + chip('区域', t.h.region) + chip('省份', geo.prov) + chip('城市', geo.city) +
+          chip('状态', t.h.status || '—') + chip('开业', t.h.open || '—') + chip('房量', (t.h.rooms || '—') + ' 间') + chip('数据', calOk);
+      } else {
+        var rooms = t.hotels.reduce(function (s, x) { return s + (Number(x.rooms) || 0); }, 0);
+        meta.innerHTML =
+          chip('分析对象', (t.kind === 'group' ? '集团' : ('区域·' + t.name))) + chip('门店数', t.hotels.length) +
+          chip('房量合计', (rooms || '—') + ' 间') + chip('数据', calOk);
+      }
+    }
+    // 区域账号提示
+    var hint = document.getElementById('saScopeHint');
+    if (hint) {
+      if (RESTRICTED) {
+        hint.textContent = USER_REGIONS.length === 1
+          ? '区域账号：仅可分析「' + USER_REGIONS[0] + '」及其所属门店'
+          : '区域账号：仅可分析授权战区及其所属门店';
+      } else {
+        hint.textContent = '「集团」按顶部「区域」筛选器勾选结果分析；「区域」可自选战区，默认跟随所选门店';
+      }
     }
   }
   function chip(k, v) { return '<span class="sa-chip"><b>' + k + '</b>' + (v == null ? '—' : v) + '</span>'; }
 
   /* ---------- KPI ---------- */
-  function renderKPI(h, a26, a25) {
+  function renderKPI(t, a26, a25) {
     var box = document.getElementById('saKpi'); if (!box) return;
     function card(label, v26, v25, type) {
       if (v26 == null || v25 == null) {
         return '<div class="sa-kpi-card"><div class="sa-kpi-l">' + label + '</div>' +
           '<div class="sa-kpi-v">—</div>' +
-          '<div class="sa-kpi-s">同期 —</div></div>';
+          '<div class="sa-kpi-s">对比 —</div></div>';
       }
       var d = diffRate(v26, v25);
       var cls = d == null ? '' : (d >= 0 ? 'sa-up' : 'sa-down');
@@ -207,7 +321,7 @@
       var main = type === 'money' ? fmtMoney(v26) : (type === 'pct' ? pct(v26) : fmtInt2(v26));
       return '<div class="sa-kpi-card"><div class="sa-kpi-l">' + label + '</div>' +
         '<div class="sa-kpi-v">' + main + '</div>' +
-        '<div class="sa-kpi-s">同期 ' + sub + ' <span class="' + cls + '">' + (d == null ? '' : pctSign(d)) + '</span></div></div>';
+        '<div class="sa-kpi-s">对比 ' + sub + ' <span class="' + cls + '">' + (d == null ? '' : pctSign(d)) + '</span></div></div>';
     }
     box.innerHTML =
       card('出租率 OCC', a26.occ, a25.occ, 'pct') +
@@ -217,26 +331,27 @@
       card('已售房晚', a26.sold, a25.sold, 'int');
   }
 
-  /* ---------- 颗粒度主图 ---------- */
-  function renderGranChart(h, cal) {
+  /* ---------- 颗粒度主图（按当前分析对象 t） ---------- */
+  function renderGranChart(t) {
     var g = SA_STATE.gran;
-    var el = document.getElementById('saGranChart'); if (!el) return;
     var chart = mk('saGranChart'); if (!chart) return;
     var opt;
-    if (g === 'month') opt = monthOpt(h);
-    else if (g === 'quarter') opt = quarterOpt(h);
-    else if (g === 'weekday') opt = weekdayOpt(h, cal);
-    else opt = dayOpt(h, cal);
+    if (g === 'month') opt = monthOpt(t);
+    else if (g === 'quarter') opt = quarterOpt(t);
+    else if (g === 'week') opt = weekOpt(t);
+    else opt = dayOpt(t);
     chart.setOption(opt, true);
   }
-  function monthOpt(h) {
+  function monthOpt(t) {
     var labels = PAIRS.map(function (p) { return p.label; });
-    var v26 = PAIRS.map(function (p) { var x = monthMetrics(h, p.y26); return x ? +(x.occ * 100).toFixed(1) : null; });
-    var v25 = PAIRS.map(function (p) { var x = monthMetrics(h, p.y25); return x ? +(x.occ * 100).toFixed(1) : null; });
-    var a26 = PAIRS.map(function (p) { var x = monthMetrics(h, p.y26); return x ? Math.round(x.adr) : null; });
+    var v26 = PAIRS.map(function (p) { var x = aggMonthsHotels(t.hotels, [p.yCur]); return x.occ != null ? +(x.occ * 100).toFixed(1) : null; });
+    var v25 = PAIRS.map(function (p) { var x = aggMonthsHotels(t.hotels, [p.yPrev]); return x.occ != null ? +(x.occ * 100).toFixed(1) : null; });
+    var a26 = PAIRS.map(function (p) { var x = aggMonthsHotels(t.hotels, [p.yCur]); return x.adr != null ? Math.round(x.adr) : null; });
     return {
-      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%', '2026 ADR'], top: 0 },
-      grid: baseGrid({ top: 40 }), xAxis: Object.assign({ type: 'category', data: labels }, AXIS),
+      title: { text: t.name + ' 经营趋势', left: 'center', top: 0, textStyle: { fontSize: 14, fontWeight: 'normal', color: '#334155' } },
+      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%', '2026 ADR'], top: 28 },
+      grid: baseGrid({ top: 66 }),
+      xAxis: Object.assign({ type: 'category', data: labels }, AXIS),
       yAxis: [ax({ type: 'value', name: '出租率%', axisLabel: { formatter: '{value}%' } }), ax({ type: 'value', name: 'ADR', position: 'right' })],
       series: [
         { name: '2026 出租率%', type: 'bar', data: v26, itemStyle: { color: '#3b82f6' }, barWidth: 14 },
@@ -245,22 +360,23 @@
       ]
     };
   }
-  function quarterOpt(h) {
+  function quarterOpt(t) {
     var qs = [{ n: 'Q1', ms: [1, 2, 3] }, { n: 'Q2', ms: [4, 5, 6] }, { n: 'Q3', ms: [7, 8, 9] }];
     var labels = [], v26 = [], v25 = [];
     qs.forEach(function (q) {
-      var p26 = PAIRS.filter(function (p) { return q.ms.indexOf(p.y26 % 100) >= 0; });
-      var p25 = PAIRS.filter(function (p) { return q.ms.indexOf(p.y25 % 100) >= 0; });
+      var p26 = PAIRS.filter(function (p) { return q.ms.indexOf(p.yCur % 100) >= 0; });
+      var p25 = PAIRS.filter(function (p) { return q.ms.indexOf(p.yPrev % 100) >= 0; });
       if (!p26.length) return;
       labels.push(q.n);
-      var a = aggMonths(h, p26.map(function (p) { return p.y26; }));
-      var b = aggMonths(h, p25.map(function (p) { return p.y25; }));
+      var a = aggMonthsHotels(t.hotels, p26.map(function (p) { return p.yCur; }));
+      var b = aggMonthsHotels(t.hotels, p25.map(function (p) { return p.yPrev; }));
       v26.push(a.occ != null ? +(a.occ * 100).toFixed(1) : null);
       v25.push(b.occ != null ? +(b.occ * 100).toFixed(1) : null);
     });
     return {
-      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%'], top: 0 },
-      grid: baseGrid({ top: 40 }), xAxis: Object.assign({ type: 'category', data: labels }, AXIS),
+      title: { text: t.name + ' 经营趋势', left: 'center', top: 0, textStyle: { fontSize: 14, fontWeight: 'normal', color: '#334155' } },
+      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%'], top: 28 },
+      grid: baseGrid({ top: 66 }), xAxis: Object.assign({ type: 'category', data: labels }, AXIS),
       yAxis: Object.assign({ type: 'value', name: '出租率%', axisLabel: { formatter: '{value}%' } }, AXIS),
       series: [
         { name: '2026 出租率%', type: 'bar', data: v26, itemStyle: { color: '#3b82f6' }, barWidth: 30, label: { show: true, position: 'top', formatter: '{c}%' } },
@@ -268,16 +384,18 @@
       ]
     };
   }
-  function weekdayOpt(h, cal) {
-    if (!cal) return noDataOpt('该门店无每日经营明细，无法按周几分析');
+  function weekOpt(t) {
+    var cal = saTargetCal(t);
+    if (!cal) return noDataOpt('该分析对象无每日经营明细，无法按周分析');
     function avgByDow(year) {
       var sums = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0];
       cal.forEach(function (d) { if (d.date.indexOf(String(year)) !== 0) return; var i = dowIdx(d.dow); sums[i] += (d.comprehensive || 0); cnt[i]++; });
       return sums.map(function (s, i) { return cnt[i] ? +(s / cnt[i] * 100).toFixed(1) : null; });
     }
     return {
-      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%'], top: 0 },
-      grid: baseGrid({ top: 40 }), xAxis: Object.assign({ type: 'category', data: DOW }, AXIS),
+      title: { text: t.name + ' 按周规律', left: 'center', top: 0, textStyle: { fontSize: 14, fontWeight: 'normal', color: '#334155' } },
+      tooltip: TOOLTIP, legend: { data: ['2026 出租率%', '2025 出租率%'], top: 28 },
+      grid: baseGrid({ top: 66 }), xAxis: Object.assign({ type: 'category', data: DOW }, AXIS),
       yAxis: Object.assign({ type: 'value', name: '出租率%', axisLabel: { formatter: '{value}%' }, max: 100 }, AXIS),
       series: [
         { name: '2026 出租率%', type: 'bar', data: avgByDow(2026), itemStyle: { color: '#3b82f6' }, barWidth: 22, label: { show: true, position: 'top', formatter: '{c}%' } },
@@ -285,17 +403,25 @@
       ]
     };
   }
-  function dayOpt(h, cal) {
-    if (!cal) return noDataOpt('该门店无每日经营明细，无法按日分析');
+  function dayOpt(t) {
+    var cal = saTargetCal(t);
+    if (!cal) return noDataOpt('该分析对象无每日经营明细，无法按日分析');
     function series(year) {
-      return cal.filter(function (d) { return d.date.indexOf(String(year)) === 0; })
-        .sort(function (a, b) { return a.date < b.date ? -1 : 1; })
-        .map(function (d) { return [d.date, +( (d.comprehensive || 0) * 100).toFixed(1)]; });
+      var byDate = {};
+      cal.forEach(function (d) {
+        if (d.date.indexOf(String(year)) !== 0) return;
+        (byDate[d.date] = byDate[d.date] || []).push(d.comprehensive || 0);
+      });
+      return Object.keys(byDate).sort().map(function (dt) {
+        var arr = byDate[dt], avg = arr.reduce(function (s, v) { return s + v; }, 0) / arr.length;
+        return [dt, +(avg * 100).toFixed(1)];
+      });
     }
     return {
-      tooltip: Object.assign({ trigger: 'axis' }, TOOLTIP), legend: { data: ['2026 每日出租率%', '2025 每日出租率%'], top: 0 },
-      grid: baseGrid({ top: 40 }),
-        xAxis: Object.assign({ type: 'time' }, AXIS),
+      title: { text: t.name + ' 每日出租率', left: 'center', top: 0, textStyle: { fontSize: 14, fontWeight: 'normal', color: '#334155' } },
+      tooltip: Object.assign({ trigger: 'axis' }, TOOLTIP), legend: { data: ['2026 每日出租率%', '2025 每日出租率%'], top: 28 },
+      grid: baseGrid({ top: 66 }),
+      xAxis: Object.assign({ type: 'time' }, AXIS),
       yAxis: ax({ type: 'value', name: '出租率%', axisLabel: { formatter: '{value}%' }, max: 100 }),
       series: [
         { name: '2026 每日出租率%', type: 'line', showSymbol: false, data: series(2026), itemStyle: { color: '#3b82f6' }, lineStyle: { width: 1 } },
@@ -308,11 +434,11 @@
   }
 
   /* ---------- 渠道结构面板 ---------- */
-  function renderChannelPanel(h, m26, m25) {
+  function renderChannelPanel(t, mCur, mPrev) {
     var box = document.getElementById('saChannel'); if (!box) return;
     if (!GS) { box.innerHTML = '<div class="sa-empty">当前数据未包含客源结构（guestSource），无法分析渠道。</div>'; return; }
-    var g26 = groupChannels(channelAgg(h.name, m26));
-    var g25 = groupChannels(channelAgg(h.name, m25));
+    var g26 = groupChannels(channelAggHotels(t.hotels, mCur));
+    var g25 = groupChannels(channelAggHotels(t.hotels, mPrev));
     var tot26 = 0, tot25 = 0; GROUP_ORDER.forEach(function (g) { tot26 += g26[g].occ; tot25 += g25[g].occ; });
     var rows = GROUP_ORDER.map(function (g) {
       var o26 = g26[g].occ, o25 = g25[g].occ;
@@ -322,8 +448,8 @@
     }).filter(function (r) { return r.o26 > 0 || r.o25 > 0; })
       .sort(function (a, b) { return b.o26 - a.o26; });
 
-    var head = '<tr><th>渠道族群</th><th class="sa-num">2026间夜</th><th class="sa-num">2025间夜</th><th class="sa-num">2026占比</th><th class="sa-num">2025占比</th><th class="sa-num">占比变化</th><th class="sa-num">2026 ADR</th><th class="sa-num">2025 ADR</th><th class="sa-num">ADR同比</th></tr>';
-    if (!rows.length) { box.innerHTML = '<div class="sa-empty">该门店 2026 或 2025 同期暂无客源结构数据，无法分析渠道。</div>'; return; }
+    var head = '<tr><th>渠道族群</th><th class="sa-num">2026间夜</th><th class="sa-num">2025间夜</th><th class="sa-num">2026占比</th><th class="sa-num">2025占比</th><th class="sa-num">占比变化</th><th class="sa-num">2026 ADR</th><th class="sa-num">2025 ADR</th><th class="sa-num">ADR对比</th></tr>';
+    if (!rows.length) { box.innerHTML = '<div class="sa-empty">该分析对象 2026 或 2025 同期暂无客源结构数据，无法分析渠道。</div>'; return; }
     var body = rows.map(function (r) {
       var dShCls = r.dSh >= 0 ? 'sa-up' : 'sa-down';
       var dAdrCls = r.dAdr == null ? '' : (r.dAdr >= 0 ? 'sa-up' : 'sa-down');
@@ -369,10 +495,11 @@
     }
   }
 
-  /* ---------- 本门店年度对比 ---------- */
-  function renderPlatformPanel(h, a26, a25) {
+  /* ---------- 年度对比（按当前分析对象） ---------- */
+  function renderPlatformPanel(t, a26, a25) {
     var box = document.getElementById('saPlatform'); if (!box) return;
     var yoy = storeYoY(a26, a25);
+    var nm = t.name;
     function row(label, k, isPct) {
       var d = yoy[k] || {};
       var v26 = d.v26, v25 = d.v25, diff = d.diff;
@@ -388,7 +515,7 @@
       var cls = (diff == null) ? '' : (diff >= 0 ? 'sa-up' : 'sa-down');
       return '<tr><td>' + label + '</td><td class="sa-num">' + fmt(v26) + '</td><td class="sa-num">' + fmt(v25) + '</td><td class="sa-num ' + cls + '">' + diffFmt(diff) + '</td></tr>';
     }
-    box.innerHTML = '<table class="sa-tbl"><thead><tr><th>指标</th><th class="sa-num">本门店 2026</th><th class="sa-num">本门店 2025同期</th><th class="sa-num">同比变化</th></tr></thead><tbody>' +
+    box.innerHTML = '<table class="sa-tbl"><thead><tr><th>指标</th><th class="sa-num">' + nm + ' 2026</th><th class="sa-num">' + nm + ' 2025同期</th><th class="sa-num">对比变化</th></tr></thead><tbody>' +
       row('出租率 OCC', 'occ', true) +
       row('平均房价 ADR', 'adr', false) +
       row('RevPAR', 'revpar', false) +
@@ -398,33 +525,34 @@
     var chart = mk('saPlatformChart');
     if (chart) {
       chart.setOption({
-        tooltip: TOOLTIP, legend: { data: ['2026 本门店', '2025同期 本门店'], top: 0 },
+        tooltip: TOOLTIP, legend: { data: [nm + ' 2026', nm + ' 2025同期'], top: 0 },
         grid: baseGrid({ top: 40 }),
         xAxis: Object.assign({ type: 'category', data: ['OCC%', 'ADR', 'RevPAR'] }, AXIS),
         yAxis: [ax({ type: 'value', name: 'OCC%', max: 100, axisLabel: { formatter: '{value}%' } }), ax({ type: 'value', name: '金额', position: 'right' })],
         series: [
-          { name: '2026 本门店', type: 'bar', data: [a26.occ != null ? +(a26.occ * 100).toFixed(1) : 0, Math.round(a26.adr || 0), Math.round(a26.revpar || 0)], itemStyle: { color: '#0d9488' }, barWidth: 26 },
-          { name: '2025同期 本门店', type: 'bar', data: [a25.occ != null ? +(a25.occ * 100).toFixed(1) : 0, Math.round(a25.adr || 0), Math.round(a25.revpar || 0)], itemStyle: { color: '#94a3b8' }, barWidth: 26 }
+          { name: nm + ' 2026', type: 'bar', data: [a26.occ != null ? +(a26.occ * 100).toFixed(1) : 0, Math.round(a26.adr || 0), Math.round(a26.revpar || 0)], itemStyle: { color: '#0d9488' }, barWidth: 26 },
+          { name: nm + ' 2025同期', type: 'bar', data: [a25.occ != null ? +(a25.occ * 100).toFixed(1) : 0, Math.round(a25.adr || 0), Math.round(a25.revpar || 0)], itemStyle: { color: '#94a3b8' }, barWidth: 26 }
         ]
       }, true);
     }
   }
 
   /* ---------- 建议引擎 ---------- */
-  function renderAdvice(h, a26, a25, geo, cal) {
+  function renderAdvice(t, a26, a25, geo, cal) {
     var box = document.getElementById('saAdvice'); if (!box) return;
     var adv = [];
+    var nm = t.name;
     function add(level, title, detail) { adv.push({ level: level, title: title, detail: detail }); }
 
     var occY = diffRate(a26.occ, a25.occ);
     var adrY = diffRate(a26.adr, a25.adr);
     var revY = diffRate(a26.rev, a25.rev);
 
-    if (a26.occ == null) add('warn', '数据缺失', '该门店 2026 同期部分月份无经营记录，建议核对数据导入。');
+    if (a26.occ == null) add('warn', '数据缺失', '该分析对象 2026 同期部分月份无经营记录，建议核对数据导入。');
     if (occY != null) {
-      if (occY < -0.05) add('warn', '出租率同比下滑', '2026 出租率 ' + pct(a26.occ) + '，较 2025 同期 ' + pct(a25.occ) + ' 下降 ' + pctSign(occY) + '。需排查渠道流失与价格竞争力。');
-      else if (occY > 0.05) add('good', '出租率增长亮眼', '2026 出租率同比 ' + pctSign(occY) + '，势头良好，建议趁势提升 ADR 与会员沉淀。');
-      else add('info', '出租率基本持平', '同比 ' + pctSign(occY) + '，建议从结构优化与周中短板突破。');
+      if (occY < -0.05) add('warn', nm + ' 出租率同比下滑', '2026 出租率 ' + pct(a26.occ) + '，较 2025 同期 ' + pct(a25.occ) + ' 下降 ' + pctSign(occY) + '。需排查渠道流失与价格竞争力。');
+      else if (occY > 0.05) add('good', nm + ' 出租率增长亮眼', '2026 出租率同比 ' + pctSign(occY) + '，势头良好，建议趁势提升 ADR 与会员沉淀。');
+      else add('info', nm + ' 出租率基本持平', '同比 ' + pctSign(occY) + '，建议从结构优化与周中短板突破。');
     }
     if (adrY != null) {
       if (adrY < -0.05 && occY != null && occY > 0.03) add('warn', '以价换量', 'ADR 同比 ' + pctSign(adrY) + ' 但出租率上升，存在以价换量，可尝试小幅提价测试弹性。');
@@ -433,18 +561,18 @@
     }
     if (revY != null && revY < -0.03) add('warn', '营收承压', '2026 营收同比 ' + pctSign(revY) + '，需结合出租率与房价双维度诊断。');
 
-    // 周几短板
+    // 周短板（按当前分析对象的合并日历）
     if (cal) {
       var sums = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0];
       cal.forEach(function (d) { if (d.date.indexOf('2026') !== 0) return; var i = dowIdx(d.dow); sums[i] += (d.comprehensive || 0); cnt[i]++; });
       var arr = sums.map(function (s, i) { return { i: i, v: cnt[i] ? s / cnt[i] : 0 }; }).sort(function (a, b) { return a.v - b.v; });
-      if (arr.length && arr[0].v > 0) add('info', '周中短板：' + DOW[arr[0].i], '2026 周' + DOW[arr[0].i].charAt(1) + '出租率仅 ' + pct(arr[0].v) + '，为全周最低。建议针对企业会员/商旅/会员推周中特惠。');
+      if (arr.length && arr[0].v > 0) add('info', '周中短板：' + DOW[arr[0].i], nm + ' 2026 周' + DOW[arr[0].i].charAt(1) + '出租率仅 ' + pct(arr[0].v) + '，为全周最低。建议针对企业会员/商旅/会员推周中特惠。');
     }
 
     // 渠道结构变化
     if (GS) {
-      var g26 = groupChannels(channelAgg(h.name, PAIRS.map(function (p) { return p.y26; })));
-      var g25 = groupChannels(channelAgg(h.name, PAIRS.map(function (p) { return p.y25; })));
+      var g26 = groupChannels(channelAggHotels(t.hotels, PAIRS.map(function (p) { return p.yCur; })));
+      var g25 = groupChannels(channelAggHotels(t.hotels, PAIRS.map(function (p) { return p.yPrev; })));
       var tot26 = 0, tot25 = 0; GROUP_ORDER.forEach(function (g) { tot26 += g26[g].occ; tot25 += g25[g].occ; });
       var deltas = GROUP_ORDER.map(function (g) {
         var s26 = tot26 ? g26[g].occ / tot26 : 0, s25 = tot25 ? g25[g].occ / tot25 : 0;
@@ -457,16 +585,16 @@
       }
     }
 
-    // 本门店年度对比（2026 vs 2025同期）
+    // 年度对比（2026 vs 2025同期）
     if (a26.occ != null && a25.occ != null && a25.occ > 0) {
       var gap = diffRate(a26.occ, a25.occ);
-      if (gap != null && gap < -0.05) add('warn', '出租率同比下滑明显', '本门店出租率同比下降 ' + pctSign(gap) + '，需优先复盘客源结构与价格策略。');
-      else if (gap != null && gap > 0.05) add('good', '出租率同比提升', '本门店出租率同比提升 ' + pctSign(gap) + '，可沉淀有效运营动作。');
+      if (gap != null && gap < -0.05) add('warn', nm + ' 出租率同比下滑明显', nm + ' 出租率同比下降 ' + pctSign(gap) + '，需优先复盘客源结构与价格策略。');
+      else if (gap != null && gap > 0.05) add('good', nm + ' 出租率同比提升', nm + ' 出租率同比提升 ' + pctSign(gap) + '，可沉淀有效运营动作。');
     }
     if (a26.revpar != null && a25.revpar != null && a25.revpar > 0) {
       var rgap = diffRate(a26.revpar, a25.revpar);
-      if (rgap != null && rgap < -0.05) add('warn', 'RevPAR 同比下滑', '本门店 RevPAR 同比下降 ' + pctSign(rgap) + '，关注 ADR 与 OCC 双降风险。');
-      else if (rgap != null && rgap > 0.05) add('good', 'RevPAR 同比增长', '本门店 RevPAR 同比增长 ' + pctSign(rgap) + '，收益表现优于去年同期。');
+      if (rgap != null && rgap < -0.05) add('warn', nm + ' RevPAR 同比下滑', nm + ' RevPAR 同比下降 ' + pctSign(rgap) + '，关注 ADR 与 OCC 双降风险。');
+      else if (rgap != null && rgap > 0.05) add('good', nm + ' RevPAR 同比增长', nm + ' RevPAR 同比增长 ' + pctSign(rgap) + '，收益表现优于去年同期。');
     }
 
     if (!adv.length) add('info', '暂无明显异常', '当前维度指标平稳，保持例行运营即可。');
@@ -479,17 +607,17 @@
   }
 
   /* ---------- AI 外部行业洞察 ---------- */
-  function monthlySummary(h, months) {
+  function monthlySummaryHotels(hotels, months) {
     return months.map(function (m) {
-      var x = monthMetrics(h, m); if (!x) return null;
+      var x = aggMonthsHotels(hotels, [m]); if (!x || x.occ == null) return null;
       return (m % 100) + '月 OCC' + (x.occ * 100).toFixed(1) + '% ADR' + Math.round(x.adr) + ' RevPAR' + Math.round(x.revpar);
     }).filter(Boolean).join(' · ');
   }
-  function channelSummary(h) {
-    var m26 = PAIRS.map(function (p) { return p.y26; });
-    var m25 = PAIRS.map(function (p) { return p.y25; });
-    var g26 = groupChannels(channelAgg(h.name, m26));
-    var g25 = groupChannels(channelAgg(h.name, m25));
+  function channelSummaryHotels(hotels) {
+    var mCur = PAIRS.map(function (p) { return p.yCur; });
+    var mPrev = PAIRS.map(function (p) { return p.yPrev; });
+    var g26 = groupChannels(channelAggHotels(hotels, mCur));
+    var g25 = groupChannels(channelAggHotels(hotels, mPrev));
     var t26 = 0, t25 = 0;
     GROUP_ORDER.forEach(function (k) { t26 += g26[k].occ; t25 += g25[k].occ; });
     if (t26 <= 0) return '';
@@ -506,14 +634,25 @@
     });
     return parts.join(' · ');
   }
-  function currentInsightMetrics(h) {
-    var m26 = PAIRS.map(function (p) { return p.y26; });
-    var m25 = PAIRS.map(function (p) { return p.y25; });
-    var a26 = aggMonths(h, m26), a25 = aggMonths(h, m25);
-    var pc = provinceCity(h);
-    var district = (h.zone || h.district || h['商圈'] || '').toString().trim();
+  function currentInsightMetrics(t, a26, a25) {
+    var mCur = PAIRS.map(function (p) { return p.yCur; });
+    var mPrev = PAIRS.map(function (p) { return p.yPrev; });
+    var pc, district = '', brand = '', hotelName = t.name, scope = t.kind, gname = '', regions = [];
+    if (t.kind === 'store') {
+      pc = provinceCity(t.h);
+      district = (t.h.zone || t.h.district || t.h['商圈'] || '').toString().trim();
+      brand = t.h.brand || '';
+      hotelName = t.h.name;
+    } else if (t.kind === 'region') {
+      pc = { prov: '—', city: t.name };
+    } else {
+      pc = { prov: '—', city: '—' };
+      gname = groupName();
+      regions = Array.from(new Set(t.hotels.map(function (x) { return x.region; }).filter(Boolean))).sort();
+    }
     return {
-      province: pc.prov, city: pc.city, district: district, brand: h.brand || '', hotelName: h.name,
+      scope: scope, groupName: gname, regions: regions.join(','),
+      province: pc.prov, city: pc.city, district: district, brand: brand, hotelName: hotelName,
       occ: a26.occ != null ? (a26.occ * 100).toFixed(1) : '',
       adr: a26.adr != null ? a26.adr.toFixed(0) : '',
       revpar: a26.revpar != null ? a26.revpar.toFixed(0) : '',
@@ -521,9 +660,9 @@
       yoyAdr: (a26.adr != null && a25.adr != null) ? ((a26.adr - a25.adr).toFixed(0)) : '',
       yoyRevpar: (a26.revpar != null && a25.revpar != null) ? ((a26.revpar - a25.revpar).toFixed(0)) : '',
       month: D.meta.months && D.meta.months.length ? String(D.meta.months[D.meta.months.length - 1]) : '',
-      monthlyY26: monthlySummary(h, m26),
-      monthlyY25: monthlySummary(h, m25),
-      channel: channelSummary(h),
+      monthlyY26: monthlySummaryHotels(t.hotels, mCur),
+      monthlyY25: monthlySummaryHotels(t.hotels, mPrev),
+      channel: channelSummaryHotels(t.hotels),
       channelPeriod: (D.meta.months && D.meta.months.length
         ? '2026年' + (D.meta.months[0] % 100) + '月-' + (D.meta.months[D.meta.months.length - 1] % 100) + '月 vs 2025年同期'
         : '2026年累计 vs 2025年同期')
@@ -574,31 +713,40 @@
     }
     var p = res.prompt || {};
     var area = p.city || p.province || '—';
+    var targetName = p.hotelName || '—';
+    if (p.scope === 'group') {
+      targetName = p.groupName || '集团';
+      area = p.regions || '—';
+    }
     var ov = [
-      { k: '分析门店', v: p.hotelName || '—' },
-      { k: '城市/省份', v: area },
+      { k: '分析对象', v: targetName },
+      { k: p.scope === 'group' ? '涉及战区' : '城市/省份', v: area },
       { k: '品牌', v: p.brand || '—' },
       { k: '分析月份', v: p.month || '—' },
       { k: 'AI 模型', v: res.model || '—' },
       { k: '外部资料', v: ((res.sources || 0) > 0 ? res.sources + ' 条' : '未检索到') }
     ];
-    if (p.district) ov.splice(2, 0, { k: '商圈', v: p.district });
+    if (p.district && p.scope !== 'group') ov.splice(2, 0, { k: '商圈', v: p.district });
     var ovHtml = '<div class="sa-ai-ov">' + ov.map(function (o) {
       return '<div class="sa-ai-ov-i"><div class="sa-ai-ov-k">' + escHtml(o.k) + '</div><div class="sa-ai-ov-v">' + escHtml(String(o.v)) + '</div></div>';
     }).join('') + '</div>';
     var srcTag = (res.sources || 0) > 0
       ? ('已联网检索 <b>' + res.sources + '</b> 条外部行业资料')
       : '未检索到外部资料（基于模型通用行业经验）';
+    var bannerTitle = p.scope === 'group' ? (escHtml(p.groupName || '集团') + ' 集团经营提升建议') : (escHtml(area) + ' · ' + escHtml(p.brand || '') + ' 门店经营提升建议');
     var html = ovHtml
-      + '<div class="sa-ai-banner">📌 ' + escHtml(area) + ' · ' + escHtml(p.brand || '') + ' 门店经营提升建议 — ' + srcTag + '</div>'
+      + '<div class="sa-ai-banner">📌 ' + bannerTitle + ' — ' + srcTag + '</div>'
       + '<div class="sa-ai-body">' + saMdToHtml(res.content) + '</div>';
     box.innerHTML = html;
   }
   function bindAiInsight() {
     var btn = document.getElementById('saAiBtn'); if (!btn || btn._bound) return; btn._bound = true;
     btn.addEventListener('click', function () {
-      var h = saGetHotel();
-      var params = currentInsightMetrics(h);
+      var t = saTarget();
+      var mCur = PAIRS.map(function (p) { return p.yCur; });
+      var mPrev = PAIRS.map(function (p) { return p.yPrev; });
+      var a26 = aggMonthsHotels(t.hotels, mCur), a25 = aggMonthsHotels(t.hotels, mPrev);
+      var params = currentInsightMetrics(t, a26, a25);
       var qs = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] || ''); }).join('&');
       renderAiLoading();
       fetch('/api/industry-insight?' + qs, { credentials: 'same-origin' })
@@ -609,15 +757,15 @@
   }
 
   /* ---------- 渠道政策库 ---------- */
-  function renderPolicyPanel(h) {
+  function renderPolicyPanel(t) {
     var box = document.getElementById('saPolicy'); if (!box) return;
-    // 仅高亮门店当前依赖的渠道（2026 有间夜的族群）
+    // 仅高亮当前分析对象依赖的渠道（2026 有间夜的族群）
     var dep = {};
     if (GS) {
-      var g = groupChannels(channelAgg(h.name, PAIRS.map(function (p) { return p.y26; })));
+      var g = groupChannels(channelAggHotels(t.hotels, PAIRS.map(function (p) { return p.yCur; })));
       GROUP_ORDER.forEach(function (k) { if (g[k].occ > 0) dep[k] = true; });
     }
-    var html = '<div class="sa-policy-note">以下为内置渠道政策参考库（截至 2026-07，需定期人工更新）；结合本店渠道依赖高亮相关条目。</div>';
+    var html = '<div class="sa-policy-note">以下为内置渠道政策参考库（截至 2026-07，需定期人工更新）；结合本分析对象渠道依赖高亮相关条目。</div>';
     html += CHANNEL_POLICY.map(function (p) {
       var hot = dep[p.ch] ? ' sa-policy-hot' : '';
       return '<div class="sa-policy' + hot + '"><div class="sa-policy-h"><span class="sa-policy-ch">' + p.ch + '</span><span class="sa-policy-date">' + p.date + '</span></div>' +
@@ -636,15 +784,56 @@
       t.addEventListener('click', function () {
         SA_STATE.gran = this.dataset.g;
         tabs.forEach(function (x) { x.classList.toggle('active', x === t); });
-        var h = saGetHotel();
-        var cal = (C && C.stores && C.stores[h.id]) ? C.stores[h.id] : null;
-        renderGranChart(h, cal);
+        var t2 = saTarget();
+        renderGranChart(t2);
+      });
+    });
+  }
+
+  /* ---------- 分析对象 Tab 绑定（门店/集团/区域） ---------- */
+  function bindScopeTabs() {
+    var tabs = document.querySelectorAll('.sa-scope-tab');
+    // 区域账号：禁用「集团」Tab，默认切换到「区域」
+    tabs.forEach(function (t) {
+      if (RESTRICTED && t.dataset.s === 'group') {
+        t.style.display = 'none';
+      } else {
+        t.style.display = '';
+      }
+    });
+    if (RESTRICTED && SA_STATE.scope === 'group') {
+      SA_STATE.scope = 'region';
+      if (USER_REGIONS.length === 1) SA_STATE.region = USER_REGIONS[0];
+    }
+    tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.s === SA_STATE.scope); });
+
+    tabs.forEach(function (t) {
+      if (t._bound) return; t._bound = true;
+      t.addEventListener('click', function () {
+        if (RESTRICTED && this.dataset.s === 'group') return;
+        SA_STATE.scope = this.dataset.s;
+        tabs.forEach(function (x) { x.classList.toggle('active', x === t); });
+        var rsel = document.getElementById('saRegionSel');
+        if (rsel) {
+          var singleRegion = RESTRICTED && USER_REGIONS.length === 1;
+          if (SA_STATE.scope === 'region' && !singleRegion) {
+            rsel.style.display = '';
+            if (!SA_STATE.region) {
+              var h = saGetHotel();
+              if (h && h.region) { SA_STATE.region = h.region; rsel.value = h.region; }
+            }
+          } else {
+            rsel.style.display = 'none';
+          }
+        }
+        if (typeof window.renderStoreAdv === 'function') window.renderStoreAdv();
       });
     });
   }
 
   window.renderStoreAdv = function () {
     bindTabs();
+    bindScopeTabs();
     bindAiInsight();
     renderStoreAdv();
   };

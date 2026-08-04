@@ -2387,7 +2387,7 @@ function syncFilterUI() {
   document.getElementById('fYear').value = state.year;
   updateMselLabel('fMonth', state.month);
   document.getElementById('fStatus').value = state.status;
-  document.getElementById('fAge').value = state.age;
+  syncOpenMonthLabel();
   document.getElementById('fHotel').value = state.search;
   updateMselLabel('fRegion', state.regions);
   updateMselLabel('fBrand', state.brands);
@@ -2395,6 +2395,7 @@ function syncFilterUI() {
   syncChecks('popRegion', state.regions);
   syncChecks('popBrand', state.brands);
   syncChecks('popMonth', state.month);
+  syncOpenMonthChecks();
 }
 function syncChecks(popId, arr) {
   document.getElementById(popId).querySelectorAll('input').forEach(cb => cb.checked = arr.includes(cb.value));
@@ -2434,6 +2435,121 @@ function rebuildMonthFilter() {
   bindMselToggle('fMonth', 'popMonth');
 }
 
+/* ---------- 开业时间多选控件（参考经营日历的年度-月份网格） ---------- */
+let _openMonthSet = {};
+function getOpenMonths() {
+  const set = {};
+  D.hotels.forEach(h => {
+    const open = h.open;
+    if (!open) return;
+    const ym = open.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) set[ym] = true;
+  });
+  return set;
+}
+function syncOpenMonthLabel() {
+  const btn = document.getElementById('fOpenMonth');
+  if (!btn) return;
+  const txt = btn.querySelector('.msel-txt');
+  const n = (state.openMonths || []).length;
+  txt.textContent = n === 0 ? '全部' : (n <= 2 ? state.openMonths.slice().sort().join('、') : '已选 ' + n + ' 个月');
+}
+function syncOpenMonthChecks() {
+  const pop = document.getElementById('popOpenMonth');
+  if (!pop) return;
+  const sel = {};
+  (state.openMonths || []).forEach(m => { sel[m] = true; });
+  Object.keys(_openMonthSet).forEach(ym => {
+    const cb = pop.querySelector('input[data-ym="' + ym + '"]');
+    if (cb) { cb.checked = !!sel[ym]; cb.parentNode.classList.toggle('checked', !!sel[ym]); }
+  });
+  // 年份复选框：全选/半选
+  const years = [...new Set(Object.keys(_openMonthSet).map(m => m.slice(0, 4)))].sort();
+  years.forEach(y => {
+    let yAll = true, yAny = false;
+    for (let m = 1; m <= 12; m++) {
+      const ym = y + '-' + ('0' + m).slice(-2);
+      if (!_openMonthSet[ym]) continue;
+      if (sel[ym]) yAny = true; else yAll = false;
+    }
+    const ycb = pop.querySelector('input[data-year="' + y + '"]');
+    if (ycb) { ycb.checked = yAny; ycb.indeterminate = yAny && !yAll; }
+  });
+  syncOpenMonthLabel();
+}
+function initOpenMonthFilter() {
+  const btn = document.getElementById('fOpenMonth'), pop = document.getElementById('popOpenMonth');
+  if (!btn || !pop) return;
+  _openMonthSet = getOpenMonths();
+  const yearSet = {};
+  Object.keys(_openMonthSet).forEach(m => { yearSet[m.slice(0, 4)] = true; });
+  const years = Object.keys(yearSet).sort().reverse();
+  if (years.length === 0) {
+    btn.disabled = true;
+    btn.querySelector('.msel-txt').textContent = '无数据';
+    pop.innerHTML = '<div class="pop-row" style="color:#94a3b8">未找到开业时间</div>';
+    return;
+  }
+
+  pop.innerHTML = '<div class="pop-actions pop-actions-top"><button data-act="all">全选</button><button data-act="clear">清空</button><button data-act="invert">反选</button></div>' +
+    years.map(y => {
+      let monthsHtml = '';
+      for (let m = 1; m <= 12; m++) {
+        const ym = y + '-' + ('0' + m).slice(-2);
+        if (!_openMonthSet[ym]) continue;
+        monthsHtml += '<label data-ym="' + ym + '"><input type="checkbox" data-ym="' + ym + '" value="' + ym + '">' + m + '月</label>';
+      }
+      return '<div class="cal-open-year"><label><input type="checkbox" data-year="' + y + '" value="' + y + '">' + y + '年</label></div>' +
+        '<div class="cal-open-months">' + monthsHtml + '</div>';
+    }).join('');
+
+  // 年份切换
+  pop.querySelectorAll('input[data-year]').forEach(ycb => {
+    ycb.addEventListener('change', () => {
+      const y = ycb.value, add = ycb.checked;
+      for (let m = 1; m <= 12; m++) {
+        const ym = y + '-' + ('0' + m).slice(-2);
+        if (!_openMonthSet[ym]) continue;
+        const idx = state.openMonths.indexOf(ym);
+        if (add && idx < 0) state.openMonths.push(ym);
+        else if (!add && idx >= 0) state.openMonths.splice(idx, 1);
+      }
+      syncOpenMonthChecks(); renderAll();
+    });
+  });
+  // 月份切换
+  pop.querySelectorAll('input[data-ym]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const ym = cb.value, idx = state.openMonths.indexOf(ym);
+      if (cb.checked && idx < 0) state.openMonths.push(ym);
+      else if (!cb.checked && idx >= 0) state.openMonths.splice(idx, 1);
+      syncOpenMonthChecks(); renderAll();
+    });
+  });
+  // 全选/清空/反选
+  pop.querySelectorAll('.pop-actions button').forEach(b => {
+    b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      const allMonths = Object.keys(_openMonthSet).sort();
+      if (act === 'all') {
+        const existing = {};
+        state.openMonths.forEach(m => { existing[m] = true; });
+        allMonths.forEach(m => { if (!existing[m]) state.openMonths.push(m); });
+      } else if (act === 'clear') {
+        state.openMonths = [];
+      } else if (act === 'invert') {
+        const selected = {};
+        state.openMonths.forEach(m => { selected[m] = true; });
+        state.openMonths = allMonths.filter(m => !selected[m]);
+      }
+      syncOpenMonthChecks(); renderAll();
+    });
+  });
+
+  bindMselToggle('fOpenMonth', 'popOpenMonth');
+  syncOpenMonthChecks();
+}
+
 /* 通用：为 msel 按钮绑定 toggle 弹窗事件 */
 function bindMselToggle(btnId, popId) {
   var btn = document.getElementById(btnId);
@@ -2457,7 +2573,6 @@ document.getElementById('fYear').addEventListener('change', e => {
   renderAll(); 
 });
 document.getElementById('fStatus').addEventListener('change', e => { state.status = e.target.value; renderAll(); });
-document.getElementById('fAge').addEventListener('change', e => { state.age = e.target.value; renderAll(); });
 document.getElementById('fHotel').addEventListener('input', e => { state.search = e.target.value.trim(); renderAll(); });
 document.getElementById('regionTrendSel').addEventListener('change', e => {
   chartRegionTrend('ch-regionTrend', filteredHotels(), e.target.value);
@@ -2478,7 +2593,7 @@ document.querySelectorAll('#noSeg .seg').forEach(b => b.addEventListener('click'
 /* 客源结构分析：月度 / 临时对比 粒度切换 */
 { const gsel = document.getElementById('gsGranularity'); if (gsel) gsel.addEventListener('change', () => { if (state.page === 'guest') renderPage(); }); }
 document.getElementById('btnReset').addEventListener('click', () => {
-  state.month = []; state.regions = []; state.brands = []; state.search = ''; state.status = 'all'; state.age = 'all';
+  state.month = []; state.regions = []; state.brands = []; state.search = ''; state.status = 'all'; state.openMonths = [];
   state.seg = 'new'; state.noDrill = null; state.yoyDrill = null;
   syncFilterUI(); renderAll();
 });
@@ -2491,8 +2606,9 @@ document.getElementById('btnPdf').addEventListener('click', () => window.print()
   sel.innerHTML = '<option value="all">全部区域</option>' + REGIONS.map(r => `<option value="${r}">${r}</option>`).join('');
 })();
 
-/* init — 月份按初始年份过滤 */
+/* init — 月份按初始年份过滤；开业时间多选初始化 */
 rebuildMonthFilter();
+initOpenMonthFilter();
 
 /* 区域筛选：自包含初始化（含按钮绑定，不依赖 buildMulti） */
 (function initRegionFilter() {
