@@ -59,7 +59,8 @@
   }
 
   var state = { metric: 'comprehensive', brands: [], zones: [], store: '', openMonths: [], year: '', month: 0,
-    startDate: '', endDate: '', compareStartDate: '', compareEndDate: '', rankLimit: 0, showCompare: true, showRaw: false };
+    startDate: '', endDate: '', compareStartDate: '', compareEndDate: '', rankLimit: 0, showCompare: true, showRaw: false,
+    rankSort: { key: 'comp', dir: 'desc' } };
   var chWeek = null, chTrend = null;
 
   /* ---------- 选择范围对应的日序列 ---------- */
@@ -372,7 +373,16 @@
         comp: cur.comp, over: cur.over, adr: cur.adr, revp: cur.revp, rev: cur.rev,
         compPrev: prev && prev.comp, overPrev: prev && prev.over, adrPrev: prev && prev.adr,
         revpPrev: prev && prev.revp, revPrev: prev && prev.rev };
-    }).filter(Boolean).sort(function (m, n) { return n.comp - m.comp; });
+    }).filter(Boolean);
+    var sortKey = state.rankSort && state.rankSort.key || 'comp';
+    var sortDir = state.rankSort && state.rankSort.dir || 'desc';
+    rows.sort(function (m, n) {
+      var a = m[sortKey], b = n[sortKey];
+      if (a == null) a = -Infinity;
+      if (b == null) b = -Infinity;
+      var diff = a - b;
+      return sortDir === 'asc' ? diff : -diff;
+    });
     if (state.rankLimit > 0) rows = rows.slice(0, state.rankLimit);
     box.classList.remove('hidden');
     function adrFmt(v) { return '¥' + v.toFixed(1); }
@@ -386,9 +396,20 @@
       }
       return html;
     }
+    var sortCols = [
+      { key: 'rev', label: '总营收' },
+      { key: 'comp', label: '综合出租率' },
+      { key: 'over', label: '过夜出租率' },
+      { key: 'adr', label: 'ADR' },
+      { key: 'revp', label: 'RevPAR' }
+    ];
+    var metricThs = sortCols.map(function (c) {
+      var active = sortKey === c.key;
+      var cls = 'cal-rank-sortable' + (active ? ' active' : '') + (active && sortDir === 'asc' ? ' asc' : '');
+      return '<th class="' + cls + '" data-sort="' + c.key + '">' + c.label + '</th>';
+    }).join('');
     var h = '<table class="tbl cal-rank-tbl"><thead><tr>' +
-      '<th class="cal-rank-store">门店</th><th>品牌</th><th>战区</th>' +
-      '<th>总营收</th><th>综合出租率</th><th>过夜出租率</th><th>ADR</th><th>RevPAR</th>' +
+      '<th class="cal-rank-store">门店</th><th>品牌</th><th>战区</th>' + metricThs +
       '</tr></thead><tbody>';
     rows.forEach(function (r, idx) {
       h += '<tr><td class="cal-rank-store" data-code="' + r.code + '" title="点击穿透查看单店数据：' + r.name + '">' + (state.rankLimit > 0 ? (idx + 1) + '. ' : '') + r.name + '</td>' +
@@ -401,6 +422,18 @@
     });
     h += '</tbody></table>';
     tbl.innerHTML = h;
+    // 表头排序
+    tbl.querySelectorAll('th[data-sort]').forEach(function (th) {
+      th.addEventListener('click', function () {
+        var k = this.getAttribute('data-sort');
+        if (state.rankSort.key === k) {
+          state.rankSort.dir = state.rankSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.rankSort.key = k; state.rankSort.dir = 'desc';
+        }
+        renderRank();
+      });
+    });
     // 行点击穿透到单店抽屉
     var tbody = tbl.querySelector('tbody');
     if (tbody) {
@@ -425,7 +458,8 @@
       if (parts.length > 0) tagText = parts.join(' · ');
     }
     if (state.rankLimit > 0) tagText += ' · Top ' + state.rankLimit;
-    tagText += ' · 按综合出租率降序';
+    var sortCol = sortCols.filter(function (c) { return c.key === sortKey; })[0] || { label: '综合出租率' };
+    tagText += ' · 按' + sortCol.label + (sortDir === 'asc' ? '升序' : '降序');
     if (state.showCompare) tagText += ' · 含同比';
     if (state.showRaw) tagText += ' · 含同期数值';
     $('calRankTag').textContent = tagText;
