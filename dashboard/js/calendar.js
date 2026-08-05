@@ -275,12 +275,20 @@
   function renderWeek(series) {
     var acc = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0],
         adrAcc = [0, 0, 0, 0, 0, 0, 0], adrCnt = [0, 0, 0, 0, 0, 0, 0];
+    var wdA = 0, wdO = 0, weA = 0, weO = 0;
     series.forEach(function (d) {
       acc[d.dow] += d[state.metric]; cnt[d.dow]++;
       if (d.adr > 0) { adrAcc[d.dow] += d.adr; adrCnt[d.dow]++; }
+      // dow: 0=周一 ... 4=周五 5=周六 6=周日
+      if (d.dow === 6 || d.dow <= 3) { wdA += d.available; wdO += d.occupied; }
+      else { weA += d.available; weO += d.occupied; }
     });
     var y = acc.map(function (v, i) { return cnt[i] ? +(v / cnt[i] * 100).toFixed(1) : 0; });
     var yAdr = adrAcc.map(function (v, i) { return adrCnt[i] ? +(v / adrCnt[i]).toFixed(1) : 0; });
+    var wdOcc = wdA ? wdO / wdA : 0, weOcc = weA ? weO / weA : 0;
+    var wdDesc = state.metric === 'overnight' ? '过夜' : '综合';
+    var descEl = $('calWeekDesc');
+    if (descEl) descEl.textContent = '周日-周四平均' + wdDesc + ' ' + fmtPct(wdOcc) + '，周五-周六平均' + wdDesc + ' ' + fmtPct(weOcc);
     var box = $('ch-cal-week');
     if (!window.echarts) return;
     if (!chWeek) chWeek = echarts.init(box);
