@@ -223,7 +223,15 @@
     seriesAll.forEach(function (d) { var m = d.date.slice(0, 7); (byMonth[m] || (byMonth[m] = [])).push(d); });
     Object.keys(byMonth).sort().forEach(function (m) {
       var arr = byMonth[m];
-      var avg = arr.reduce(function (s, d) { return s + d[state.metric]; }, 0) / arr.length;
+      var totalA = arr.reduce(function (s, d) { return s + d.available; }, 0);
+      var avg;
+      if (state.metric === 'overnight') {
+        var totalOW = arr.reduce(function (s, d) { return s + d.available * d.overnight; }, 0);
+        avg = totalA ? totalOW / totalA : 0;
+      } else {
+        var totalO = arr.reduce(function (s, d) { return s + d.occupied; }, 0);
+        avg = totalA ? totalO / totalA : 0;
+      }
       var panel = el('div', 'cal-month');
       var head = el('div', 'cal-month-h',
         '<span class="cal-month-name">' + m.replace('2026-', '2026年') + '月</span>' +
@@ -463,6 +471,8 @@
   /* ---------- 开业时间多选控件 ---------- */
   function initOpenMonthControl() {
     var btn = $('calOpenMonth'), pop = $('popCalOpenMonth'), txt = btn.querySelector('.msel-txt');
+    if (btn.dataset.calInit) return;
+    btn.dataset.calInit = '1';
     // 从 DASHBOARD_DATA 抽取可用的开业年月（仅保留在经营日历门店列表中的）
     allOpenMonths = {}; var yearSet = {};
     D.storeList.forEach(function (s) {
@@ -568,6 +578,8 @@
   /* ---------- 通用平面多选弹窗 ---------- */
   function initMultiSelect(btnId, popId, items, stateKey, allText) {
     var btn = $(btnId), pop = $(popId), txt = btn.querySelector('.msel-txt');
+    if (btn.dataset.calInit) return;
+    btn.dataset.calInit = '1';
     function updateLabel() {
       var arr = state[stateKey] || [];
       txt.textContent = arr.length === 0 ? allText : (arr.length <= 2 ? arr.join('、') : '已选 ' + arr.length + ' 项');
@@ -822,7 +834,9 @@
     var heat = el('div', 'sc-heat');
     Object.keys(byMonth).sort().forEach(function (m) {
       var arr = byMonth[m];
-      var avg = arr.reduce(function (s, d) { return s + d.comprehensive; }, 0) / arr.length;
+      var totalA = arr.reduce(function (s, d) { return s + d.available; }, 0);
+      var totalO = arr.reduce(function (s, d) { return s + d.occupied; }, 0);
+      var avg = totalA ? totalO / totalA : 0;
       var panel = el('div', 'sc-month');
       panel.appendChild(el('div', 'sc-month-h',
         '<span class="sc-month-name">' + m.replace('2026-', '2026年') + '月</span>' +
